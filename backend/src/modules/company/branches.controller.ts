@@ -3,12 +3,13 @@ import { extractAuditContext } from '../../lib/audit.js';
 import { getAuthActor } from '../../middleware/authenticate.js';
 import { getValidatedBody, getValidatedParams } from '../../middleware/validate.js';
 import {
+  replaceBranchSchedule,
   setBranchService,
   setBranchStaff,
   changeBranch,
   listBranches,
 } from './branches.service.js';
-import type { BranchInput } from './company.schemas.js';
+import type { BranchInput, ScheduleInput } from './company.schemas.js';
 
 export const branches: RequestHandler = async (req, res) => {
   res.json({ data: await listBranches(getAuthActor(req).companyId) });
@@ -47,4 +48,15 @@ export const assignService: RequestHandler = async (req, res) => {
   const { serviceId, assigned } = getValidatedBody<{ serviceId: string; assigned: boolean }>(req);
   await setBranchService(getAuthActor(req), id, serviceId, assigned, extractAuditContext(req));
   res.status(204).end();
+};
+
+export const saveSchedule: RequestHandler = async (req, res) => {
+  const { id } = getValidatedParams<{ id: string }>(req);
+  const data = await replaceBranchSchedule(
+    getAuthActor(req),
+    id,
+    getValidatedBody<ScheduleInput>(req),
+    extractAuditContext(req),
+  );
+  res.json({ data });
 };

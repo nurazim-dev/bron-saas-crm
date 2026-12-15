@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, type FormEvent } from 'react';
+import { BranchSchedule } from './branch-schedule';
 import { BranchAssignments } from './branch-assignments';
 import { listServices } from '@/lib/api/services.api';
 import { listStaff } from '@/lib/api/staff.api';
@@ -187,6 +188,27 @@ export function BranchSettings({ company }: { company: BranchDetails }) {
                         ) ?? [],
                     );
                   }}
+                />
+              )}
+              {!row.isPrimary && !editing && (
+                <BranchSchedule
+                  branch={row}
+                  disabled={!!confirm}
+                  onSave={(saved) =>
+                    setItems(
+                      (rows) =>
+                        rows?.map((item) =>
+                          item.id === saved.id
+                            ? {
+                                ...item,
+                                hours: saved.hours,
+                                closedDates: saved.closedDates,
+                                scheduleVersion: saved.scheduleVersion,
+                              }
+                            : item,
+                        ) ?? [],
+                    )
+                  }
                 />
               )}
             </div>

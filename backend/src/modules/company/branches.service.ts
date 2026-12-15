@@ -4,10 +4,17 @@ import { audit, type AuditRequestContext } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import { normalizePhoneE164 } from '../../lib/phone.js';
 import { prisma } from '../../lib/prisma.js';
-import type { BranchInput } from './company.schemas.js';
+import type { BranchInput, ScheduleInput } from './company.schemas.js';
 
 const selectBranch = (companyId: string) =>
   ({
+    scheduleVersion: true,
+    closedDates: true,
+    hours: {
+      where: { companyId },
+      select: { dayOfWeek: true, startMin: true, endMin: true },
+      orderBy: [{ dayOfWeek: 'asc' }, { startMin: 'asc' }],
+    },
     services: {
       where: { companyId, service: { companyId, deletedAt: null } },
       select: { serviceId: true },
@@ -19,7 +26,7 @@ const selectBranch = (companyId: string) =>
     phone: true,
     timezone: true,
     isPrimary: true,
-  }) as const;
+  }) satisfies Prisma.BranchSelect;
 export function listBranches(companyId: string) {
   return prisma.branch.findMany({
     where: { companyId, archivedAt: null },
@@ -147,5 +154,46 @@ export async function setBranchService(
         metadata: { serviceId },
         context,
       });
+  });
+}
+
+export async function replaceBranchSchedule(
+  actor: { companyId: string; userId: string },
+  branchId: string,
+  input: ScheduleInput,
+  context: AuditRequestContext,
+) {
+  const { companyId } = actor;
+  return prisma.$transaction(async (tx) => {
+    await lockAdditionalBranch(tx, companyId, branchId);
+    const updated = await tx.branch.updateMany({
+      where: { id: branchId, companyId, scheduleVersion: input.version },
+      data: { closedDates: [...input.closedDates].sort(), scheduleVersion: { increment: 1 } },
+    });
+    if (!updated.count)
+      throw new AppError('CONFLICT', 409, 'Расписание уже изменено. Обновите страницу.');
+    await tx.branchHours.deleteMany({ where: { companyId, branchId } });
+    if (input.hours.length)
+      await tx.branchHours.createMany({
+        data: input.hours.map((h) => ({ ...h, companyId, branchId })),
+      });
+    await audit(tx, {
+      actorType: AuditActor.USER,
+      actorId: actor.userId,
+      companyId,
+      action: 'branch.schedule.update',
+      entityType: 'Branch',
+      entityId: branchId,
+      metadata: {
+        version: input.version + 1,
+        intervals: input.hours.length,
+        closures: input.closedDates.length,
+      },
+      context,
+    });
+    return tx.branch.findFirstOrThrow({
+      where: { companyId, id: branchId },
+      select: selectBranch(companyId),
+    });
   });
 }

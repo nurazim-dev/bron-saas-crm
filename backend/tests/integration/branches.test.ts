@@ -163,3 +163,50 @@ it('rejects foreign or inactive services and clears links on archival', async ()
   expect(await prisma.branchService.count({ where })).toBe(0);
   await assign(service.id).expect(404);
 });
+
+it('allows adjacent intervals and rejects stale writes, invalid closures, overlap and foreign access', async () => {
+  await truncateAllTables();
+  const register = (email: string) =>
+    registerOwnerAndCompany({
+      email,
+      ownerName: 'Owner',
+      companyName: 'Salon',
+      businessType: 'BEAUTY_SALON',
+      password: 'BranchPassword123!',
+      termsAccepted: true,
+    });
+  const a = await register('schedule@example.test'),
+    b = await register('another@example.test');
+  const companyId = a.company.id;
+  const app = request(createApp());
+  const branch = await prisma.branch.create({
+    data: { companyId, name: 'West', timezone: 'Asia/Bishkek' },
+  });
+  const url = '/api/v1/company/branches/' + branch.id + '/schedule';
+  const save = (input: object, token = a.accessToken) =>
+    app
+      .put(url)
+      .set('Authorization', 'Bearer ' + token)
+      .send(input);
+  const interval = { dayOfWeek: 1, startMin: 540, endMin: 720 };
+  const data = {
+    version: 0,
+    closedDates: ['2027-01-01'],
+    hours: [interval, { dayOfWeek: 1, startMin: 720, endMin: 900 }],
+  };
+  await save(data, b.accessToken).expect(404);
+  await save({ ...data, closedDates: ['2027-02-29'] }).expect(400);
+  await save({ ...data, hours: [interval, { ...interval, startMin: 600 }] }).expect(400);
+  const results = await Promise.all([save(data), save(data)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(results.find((r) => r.status === 200)?.body).toMatchObject({
+    data: { scheduleVersion: 1, closedDates: data.closedDates, hours: data.hours },
+  });
+  const scope = { companyId, branchId: branch.id };
+  await expect(
+    prisma.branchHours.create({ data: { ...scope, ...interval, startMin: 590 } }),
+  ).rejects.toThrow(/BranchHours_no_overlap|exclusion constraint/);
+  expect(await prisma.branchHours.count({ where: scope })).toBe(2);
+  await save({ ...data, version: 1, hours: [] }).expect(200);
+  expect(await prisma.branchHours.count({ where: scope })).toBe(0);
+});

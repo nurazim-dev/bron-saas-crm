@@ -61,6 +61,9 @@ export interface BranchDetails {
   timezone: string;
 }
 export interface Branch extends BranchDetails {
+  scheduleVersion: number;
+  hours: BranchInterval[];
+  closedDates: string[];
   staff: { userId: string }[];
   services: { serviceId: string }[];
   id: string;
@@ -86,4 +89,23 @@ export async function assignBranchStaff(branchId: string, userId: string, assign
 
 export async function assignBranchService(branchId: string, serviceId: string, assigned: boolean) {
   await apiClient.put(branchPath + '/' + branchId + '/services', { serviceId, assigned });
+}
+
+export interface BranchInterval {
+  dayOfWeek: number;
+  startMin: number;
+  endMin: number;
+}
+export async function saveBranchSchedule(
+  id: string,
+  version: number,
+  hours: BranchInterval[],
+  closedDates: string[],
+) {
+  const res = await apiClient.put<ApiSuccessEnvelope<Branch>>(branchPath + '/' + id + '/schedule', {
+    version,
+    hours,
+    closedDates,
+  });
+  return res.data.data;
 }

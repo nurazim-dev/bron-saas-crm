@@ -140,3 +140,45 @@ export const branchStaffBody = z
 export const branchServiceBody = z
   .object({ serviceId: z.string().uuid(), assigned: z.boolean() })
   .strict();
+
+export const scheduleBody = z
+  .object({
+    version: z.number().int().min(0).max(2147483646),
+    closedDates: z.array(z.iso.date()).max(366),
+    hours: z
+      .array(
+        z
+          .object({
+            dayOfWeek: z.number().int().min(1).max(7),
+            startMin: z.number().int().min(0).max(1439),
+            endMin: z.number().int().min(1).max(1440),
+          })
+          .strict(),
+      )
+      .max(84),
+  })
+  .strict()
+  .superRefine(({ hours, closedDates }, ctx) => {
+    if (new Set(closedDates).size !== closedDates.length)
+      ctx.addIssue({ code: 'custom', path: ['closedDates'], message: 'Дата уже указана' });
+    for (const [i, h] of hours.entries()) {
+      if (
+        h.endMin <= h.startMin ||
+        hours
+          .slice(0, i)
+          .some(
+            (other) =>
+              other.dayOfWeek === h.dayOfWeek &&
+              other.startMin < h.endMin &&
+              other.endMin > h.startMin,
+          )
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['hours', i],
+          message: 'Проверьте границы и пересечения интервалов',
+        });
+      }
+    }
+  });
+export type ScheduleInput = z.infer<typeof scheduleBody>;

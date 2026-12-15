@@ -10,6 +10,7 @@ import {
 } from './company.controller.js';
 import {
   assignService,
+  saveSchedule,
   assignStaff,
   branches,
   createBranch,
@@ -17,6 +18,7 @@ import {
   archiveBranch,
 } from './branches.controller.js';
 import {
+  scheduleBody,
   branchServiceBody,
   branchStaffBody,
   branchBody,
@@ -77,4 +79,12 @@ companyRouter.put(
   requireWritableSubscription,
   validate({ params: branchParams, body: branchServiceBody }),
   assignService,
+);
+
+companyRouter.put(
+  '/branches/:id/schedule',
+  ...owner,
+  requireWritableSubscription,
+  validate({ params: branchParams, body: scheduleBody }),
+  saveSchedule,
 );

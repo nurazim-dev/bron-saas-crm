@@ -42,7 +42,16 @@ test('Owner manages additional locations on mobile', async ({ page }) => {
   await click('Услуги · 0');
   await panel.getByRole('checkbox', { name: 'Укладка' }).check();
   await expect(panel.getByRole('button', { name: 'Услуги · 1' })).toBeVisible();
+  await click('График · 0');
+  await click('Добавить смену');
+  await panel.getByLabel('Выходной день').fill('2027-03-08');
+  await click('Сохранить график');
+  await expect(panel.getByRole('button', { name: 'График · 1' })).toBeVisible();
   await page.reload();
+  await click('График · 1');
+  await expect(panel.getByLabel('Начало смены 1')).toHaveValue('09:00');
+  await expect(panel.getByRole('button', { name: 'Убрать выходной 2027-03-08' })).toBeVisible();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await click('Услуги · 1');
   await expect(panel.getByRole('checkbox', { name: 'Укладка' })).toBeChecked();
   await click('Сотрудники · 1');

@@ -754,6 +754,9 @@ model AuthSession {
 }
 
 model Branch {
+  hours BranchHours[]
+  closedDates String[] @default([])
+  scheduleVersion Int @default(0)
   services BranchService[]
   staff BranchStaff[]
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -789,4 +792,15 @@ model BranchService {
 
   @@id([companyId, branchId, serviceId])
   @@index([companyId, serviceId])
+}
+
+model BranchHours {
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  dayOfWeek Int
+  startMin  Int
+  endMin    Int
+  branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, branchId, dayOfWeek, startMin])
 }
