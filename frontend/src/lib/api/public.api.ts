@@ -86,10 +86,12 @@ export async function getPublicAvailability(
 export async function createPublicAppointment(
   slug: string,
   payload: CreatePublicAppointmentPayload,
+  key: string,
 ): Promise<PublicCreateAppointmentResultDto> {
   const res = await publicHttpClient.post<ApiSuccessEnvelope<PublicCreateAppointmentResultDto>>(
     `/companies/${encodeURIComponent(slug)}/appointments`,
     payload,
+    { headers: { 'Idempotency-Key': key } },
   );
   return res.data.data;
 }

@@ -58,8 +58,11 @@ export async function getAppointment(id: string): Promise<AppointmentDto> {
 
 export async function createAppointment(
   payload: CreateAppointmentPayload,
+  key: string,
 ): Promise<AppointmentDto> {
-  const res = await apiClient.post<ApiSuccessEnvelope<AppointmentDto>>('/appointments', payload);
+  const res = await apiClient.post<ApiSuccessEnvelope<AppointmentDto>>('/appointments', payload, {
+    headers: { 'Idempotency-Key': key },
+  });
   return res.data.data;
 }
 

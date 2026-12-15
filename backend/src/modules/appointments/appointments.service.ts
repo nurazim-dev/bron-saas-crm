@@ -1,3 +1,4 @@
+import { bookingRequest, previousBooking, retryConflict } from './booking-retry.js';
 import { resolveServiceSelection, selectionIds, snapshotServices } from './service-selection.js';
 import {
   ACTIVE_SLOT_STATUSES,
@@ -291,8 +292,12 @@ function normalizeOptionalNote(note: string | null | undefined): string | null |
   return note;
 }
 
-async function validateBookableMaster(companyId: string, masterId: string) {
-  const master = await prisma.user.findFirst({
+async function validateBookableMaster(
+  companyId: string,
+  masterId: string,
+  db: TransactionClient = prisma,
+) {
+  const master = await db.user.findFirst({
     where: { id: masterId, companyId },
   });
   if (!master) {
@@ -419,22 +424,47 @@ export async function getAppointmentByIdForActor(
 export async function createStaffAppointmentForActor(
   actor: AuthenticatedActor,
   input: CreateAppointmentBody,
+  key?: string,
 ): Promise<AppointmentDto> {
   // BR-5: MASTER may create appointments only for self; object/other-master probing returns 404/403
   if (actor.role === Role.MASTER && input.masterId !== actor.userId) {
     throw new AppError('FORBIDDEN', 403, 'Masters can only create appointments for themselves');
   }
 
-  const master = await validateBookableMaster(actor.companyId, input.masterId);
+  const request = bookingRequest(key, 'staff:' + actor.userId, input);
 
   const startAt = input.startAt;
-  await assertWithinMonthlyAppointmentLimit(actor.companyId, startAt);
+
   const clientNote = normalizeOptionalNote(input.clientNote) ?? null;
   const internalNote = normalizeOptionalNote(input.internalNote) ?? null;
 
   try {
     const created = await prisma.$transaction(async (tx) => {
-      await lockMastersForUpdate(tx, actor.companyId, [master.id]);
+      const previous = await previousBooking(tx, actor.companyId, request);
+      if (previous) {
+        const row = await tx.appointment.findFirst({
+          where: {
+            id: previous,
+            companyId: actor.companyId,
+            masterId: input.masterId,
+            source: AppointmentSource.STAFF,
+          },
+          include: appointmentInclude,
+        });
+        if (!row) throw retryConflict();
+        return {
+          created: row,
+          warnings: await computeScheduleWarnings(tx, {
+            companyId: actor.companyId,
+            masterId: row.masterId,
+            startAt: row.startAt,
+            endAt: row.endAt,
+          }),
+        };
+      }
+      await assertWithinMonthlyAppointmentLimit(actor.companyId, startAt, 1, tx);
+      await lockMastersForUpdate(tx, actor.companyId, [input.masterId]);
+      const master = await validateBookableMaster(actor.companyId, input.masterId, tx);
       const { service, services, packageRef } = await resolveServiceSelection(
         tx,
         actor.companyId,
@@ -442,6 +472,7 @@ export async function createStaffAppointmentForActor(
         input.serviceIds,
         master.id,
         input.packageId,
+        true,
       );
       const endAt = addMinutesUtc(startAt, service.durationMin);
       const price = input.price !== undefined ? new Prisma.Decimal(input.price) : service.price;
@@ -485,6 +516,7 @@ export async function createStaffAppointmentForActor(
           price,
           status: AppointmentStatus.SCHEDULED,
           source: AppointmentSource.STAFF,
+          ...request,
           manageToken: randomBytes(32).toString('base64url'),
         },
         include: appointmentInclude,
@@ -638,7 +670,15 @@ export async function updateAppointmentForActor(
         throw new AppError('CONFLICT', 409, 'Appointment changed, reload and retry');
       const selection =
         serviceChanged || masterChanged
-          ? await resolveServiceSelection(tx, actor.companyId, nextServiceId, nextIds, nextMasterId)
+          ? await resolveServiceSelection(
+              tx,
+              actor.companyId,
+              nextServiceId,
+              nextIds,
+              nextMasterId,
+              undefined,
+              true,
+            )
           : null;
       if (serviceChanged && selection) {
         nextEndAt = addMinutesUtc(nextStartAt, selection.service.durationMin);

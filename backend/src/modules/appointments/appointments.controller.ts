@@ -42,7 +42,8 @@ export const getAppointmentController: RequestHandler = async (req, res) => {
 export const createAppointmentController: RequestHandler = async (req, res) => {
   const actor = getAuthActor(req);
   const body = getValidatedBody<CreateAppointmentBody>(req);
-  const appointment = await createStaffAppointmentForActor(actor, body);
+  const appointment = await createStaffAppointmentForActor(actor, body, req.get('Idempotency-Key'));
+  res.setHeader('Cache-Control', 'no-store');
   res.status(201).json({ data: appointment });
 };
 

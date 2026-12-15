@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { DateTime } from 'luxon';
 import Link from 'next/link';
+import { useBookingRetry } from '@/lib/api/use-booking-retry';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import Image from 'next/image';
@@ -177,6 +178,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [websiteHoneypot, setWebsiteHoneypot] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const retry = useBookingRetry();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 5 Confirmation state
@@ -374,17 +376,19 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
         locale: lang === 'ky' ? ('KY' as const) : lang === 'en' ? ('EN' as const) : ('RU' as const),
         website: websiteHoneypot,
       };
+      const payload = selectedPackage
+        ? { ...commonPayload, packageId: selectedPackage.id }
+        : {
+            ...commonPayload,
+            serviceId: selectedService.id,
+            serviceIds: selectedServices.map((service) => service.id),
+          };
       const result = await createPublicAppointment(
         company.slug,
-        selectedPackage
-          ? { ...commonPayload, packageId: selectedPackage.id }
-          : {
-              ...commonPayload,
-              serviceId: selectedService.id,
-              serviceIds: selectedServices.map((service) => service.id),
-            },
+        payload,
+        retry.keyFor({ slug: company.slug, payload }),
       );
-
+      retry.clear();
       setBookedAppointment(result.appointment);
       setManageUrl(result.manageUrl);
       setTelegramBotUrl(result.telegramBotUrl ?? null);

@@ -421,6 +421,10 @@ model ClientTagAssignment {
 }
 
 model Appointment {
+  requestKeyHash String? @db.Char(64)
+  requestBodyHash String? @db.Char(64)
+  replayUntil DateTime? @db.Timestamptz(3)
+  @@unique([companyId, requestKeyHash])
   id                String            @id @default(uuid()) @db.Uuid
   companyId         String            @db.Uuid
   masterId          String            @db.Uuid

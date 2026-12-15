@@ -1105,26 +1105,21 @@ export async function assertWithinMonthlyAppointmentLimit(
   companyId: string,
   startAt: Date,
   additionalCount = 1,
+  db: DbClient = prisma,
 ): Promise<void> {
-  const [sub, company] = await Promise.all([
-    prisma.subscription.findUnique({
-      where: { companyId },
-      include: { plan: true },
-    }),
-    prisma.company.findUnique({
-      where: { id: companyId },
-      select: { timezone: true },
-    }),
-  ]);
-  if (!sub || sub.plan.maxAppointmentsPerMonth === null) {
-    return;
-  }
+  const sub = await db.subscription.findUnique({ where: { companyId }, include: { plan: true } });
+  if (!sub || sub.plan.maxAppointmentsPerMonth === null) return;
+  const company = await db.company.findUnique({
+    where: { id: companyId },
+    select: { timezone: true },
+  });
   const timezone = company?.timezone ?? 'Asia/Bishkek';
   const localDt = DateTime.fromJSDate(startAt, { zone: timezone });
   const monthStartUtc = localDt.startOf('month').toUTC().toJSDate();
   const nextMonthStartUtc = localDt.startOf('month').plus({ months: 1 }).toUTC().toJSDate();
 
-  const monthlyCount = await prisma.appointment.count({
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${companyId} || ':month:' || ${monthStartUtc.toISOString()},0))`;
+  const monthlyCount = await db.appointment.count({
     where: {
       companyId,
       status: { not: AppointmentStatus.CANCELLED },

@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 
 const REDACTED_PATHS = [
   'req.headers.authorization',
+  'req.headers["idempotency-key"]',
   'req.headers.cookie',
   'res.headers["set-cookie"]',
   '*.password',

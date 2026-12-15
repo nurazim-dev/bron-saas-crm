@@ -1,3 +1,4 @@
+import { bookingRequest, previousBooking, retryConflict } from '../appointments/booking-retry.js';
 import { telegramStartLink } from '../notifications/telegram-contract.js';
 import {
   resolveServiceSelection,
@@ -12,6 +13,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AppointmentSource,
   AppointmentStatus,
+  type Appointment,
   PrepaymentStatus,
   Role,
   type BusinessType,
@@ -243,6 +245,7 @@ async function resolveBookableMasterAndService(
   serviceId: string | undefined,
   serviceIds?: string[],
   packageId?: string,
+  forBooking = false,
 ): Promise<{
   master: User;
   service: Service;
@@ -265,7 +268,15 @@ async function resolveBookableMasterAndService(
 
   return {
     master,
-    ...(await resolveServiceSelection(db, companyId, serviceId, serviceIds, masterId, packageId)),
+    ...(await resolveServiceSelection(
+      db,
+      companyId,
+      serviceId,
+      serviceIds,
+      masterId,
+      packageId,
+      forBooking,
+    )),
   };
 }
 
@@ -606,16 +617,74 @@ export async function getPublicAvailabilityBySlug(
   });
 }
 
+function publicBookingResult(
+  created: Appointment,
+  company: Company,
+  master: Pick<User, 'id' | 'name'>,
+  service: Pick<Service, 'name' | 'durationMin'>,
+): PublicCreateAppointmentResultDto {
+  return {
+    manageUrl: `${env.APP_URL}/manage/${created.manageToken}`,
+    telegramBotUrl: buildClientTelegramBotUrl(created.manageToken),
+    prepayment: buildPublicPrepaymentBlock(created, company, service.name),
+    appointment: {
+      id: created.id,
+      startAt: created.startAt.toISOString(),
+      endAt: created.endAt.toISOString(),
+      status: created.status,
+      service: {
+        name: service.name,
+        durationMin: service.durationMin,
+        price: created.price.toFixed(2),
+      },
+      master: {
+        id: master.id,
+        name: master.name,
+      },
+      company: {
+        name: company.name,
+        address: company.address,
+        phone: company.phone,
+        timezone: company.timezone,
+      },
+    },
+  };
+}
+
 async function bookSingleMasterInTransaction(
   slug: string,
   masterId: string,
   input: CreatePublicAppointmentBody,
   clientNote: string | null,
+  request: ReturnType<typeof bookingRequest>,
 ): Promise<PublicCreateAppointmentResultDto> {
   try {
     return await prisma.$transaction(async (tx: TransactionClient) => {
       // BR-12: Lock strictly ONE master at a time inside the transaction
       const company = await resolveEnabledCompanyBySlug(tx, slug);
+      const previous = await previousBooking(tx, company.id, request);
+      if (previous) {
+        const row = await tx.appointment.findFirst({
+          where: {
+            id: previous,
+            companyId: company.id,
+            source: AppointmentSource.ONLINE,
+            startAt: input.startAt,
+            clientPhone: input.clientPhone,
+          },
+          include: {
+            master: { select: { id: true, name: true } },
+            items: { where: { companyId: company.id }, orderBy: { position: 'asc' } },
+          },
+        });
+        if (!row || !row.items.length) throw retryConflict();
+        const name = row.packageName ?? row.items.map((i) => i.name).join(' + ');
+        return publicBookingResult(row, company, row.master, {
+          name,
+          durationMin: (row.endAt.getTime() - row.startAt.getTime()) / 60000,
+        });
+      }
+      await assertWithinMonthlyAppointmentLimit(company.id, input.startAt, 1, tx);
       await lockMastersForUpdate(tx, company.id, [masterId]);
       const { master, service, services, packageRef } = await resolveBookableMasterAndService(
         tx,
@@ -624,6 +693,7 @@ async function bookSingleMasterInTransaction(
         input.serviceId,
         input.serviceIds,
         input.packageId,
+        true,
       );
 
       const currentNow = clockNow();
@@ -744,6 +814,7 @@ async function bookSingleMasterInTransaction(
           price: service.price,
           status: AppointmentStatus.SCHEDULED,
           source: AppointmentSource.ONLINE,
+          ...request,
           manageToken,
           clientLocale: input.locale ?? company.defaultLocale,
           consentAcceptedAt: currentNow,
@@ -817,32 +888,7 @@ async function bookSingleMasterInTransaction(
         currentNow,
       });
 
-      return {
-        manageUrl: `${env.APP_URL}/manage/${created.manageToken}`,
-        telegramBotUrl: buildClientTelegramBotUrl(created.manageToken),
-        prepayment: buildPublicPrepaymentBlock(created, company, service.name),
-        appointment: {
-          id: created.id,
-          startAt: created.startAt.toISOString(),
-          endAt: created.endAt.toISOString(),
-          status: created.status,
-          service: {
-            name: service.name,
-            durationMin: service.durationMin,
-            price: created.price.toFixed(2),
-          },
-          master: {
-            id: master.id,
-            name: master.name,
-          },
-          company: {
-            name: company.name,
-            address: company.address,
-            phone: company.phone,
-            timezone: company.timezone,
-          },
-        },
-      };
+      return publicBookingResult(created, company, master, service);
     });
   } catch (err) {
     if (isExclusionConstraintError(err)) {
@@ -855,6 +901,7 @@ async function bookSingleMasterInTransaction(
 export async function createPublicAppointmentBySlug(
   slug: string,
   input: CreatePublicAppointmentBody,
+  key?: string,
 ): Promise<PublicCreateAppointmentResultDto> {
   const preflightCompany = await resolveEnabledCompanyBySlug(prisma, slug);
 
@@ -863,9 +910,7 @@ export async function createPublicAppointmentBySlug(
       ? null
       : input.clientNote;
 
-  if (input.website.trim().length === 0) {
-    await assertWithinMonthlyAppointmentLimit(preflightCompany.id, input.startAt);
-  }
+  const request = bookingRequest(key, 'online', input);
 
   if (!isAnyMasterChoice(input.masterId)) {
     const preflightEntities = await resolveBookableMasterAndService(
@@ -909,7 +954,7 @@ export async function createPublicAppointmentBySlug(
       };
     }
 
-    return bookSingleMasterInTransaction(slug, input.masterId, input, clientNote);
+    return bookSingleMasterInTransaction(slug, input.masterId, input, clientNote, request);
   }
 
   // BR-12: Any-available-master booking
@@ -1007,7 +1052,7 @@ export async function createPublicAppointmentBySlug(
 
   for (const candidate of orderedCandidates) {
     try {
-      return await bookSingleMasterInTransaction(slug, candidate.id, input, clientNote);
+      return await bookSingleMasterInTransaction(slug, candidate.id, input, clientNote, request);
     } catch (err) {
       if (err instanceof AppError) {
         if (err.code === 'SLOT_ALREADY_BOOKED') {

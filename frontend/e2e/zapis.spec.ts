@@ -153,6 +153,27 @@ test.describe('Zapis KG End-to-End Suite', () => {
     await clientPage.locator('#public-client-phone').fill('0555 777 888');
     await clientPage.locator('#public-client-note').fill('Комментарий из E2E');
     await clientPage.locator('#public-consent').check();
+    // Lose the successful response after the API has committed the appointment.
+    const endpoint = '**/public/companies/*/appointments';
+    let committed = false;
+    await clientPage.route(
+      endpoint,
+      async (route) => {
+        const response = await route.fetch();
+        committed = response.status() === 201 && !!route.request().headers()['idempotency-key'];
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: 'UNAVAILABLE', message: 'Retry' } },
+        });
+      },
+      { times: 1 },
+    );
+    const lost = clientPage.waitForResponse(
+      (r) => r.url().endsWith('/appointments') && r.status() === 503,
+    );
+    await clientPage.getByRole('button', { name: 'Записаться' }).click();
+    await lost;
+    expect(committed).toBe(true);
     await clientPage.getByRole('button', { name: 'Записаться' }).click();
 
     // Step 5: Confirmation screen
