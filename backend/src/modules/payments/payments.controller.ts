@@ -1,3 +1,4 @@
+import { sendProofDownloadResponse, decodeProofFileNameHeader } from './payment-proof.http.js';
 import type { RequestHandler } from 'express';
 import { PaymentProofScope } from '../../generated/prisma/client.js';
 import { extractAuditContext } from '../../lib/audit.js';
@@ -21,12 +22,7 @@ import {
   listBusinessPayments,
   rejectBusinessPayment,
 } from './payments.service.js';
-import {
-  decodeProofFileNameHeader,
-  readPaymentProofForOwner,
-  sendProofDownloadResponse,
-  uploadPaymentProof,
-} from './payment-proof.service.js';
+import { readPaymentProofForOwner, uploadPaymentProof } from './payment-proof.service.js';
 
 export const listBusinessPaymentsController: RequestHandler = async (req, res) => {
   const actor = getAuthActor(req);

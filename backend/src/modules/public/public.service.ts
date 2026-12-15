@@ -1,3 +1,4 @@
+import { telegramStartLink } from '../notifications/telegram-contract.js';
 import {
   resolveServiceSelection,
   snapshotServices,
@@ -28,7 +29,7 @@ import {
 } from '../../lib/datetime.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { isExclusionConstraintError } from '../../middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../lib/database-errors.js';
 import { assertWithinMonthlyAppointmentLimit } from '../billing/billing.service.js';
 import {
   assertNoSlotOverlap,
@@ -164,13 +165,12 @@ export interface PublicBookedAppointmentDto {
 export interface PublicCreateAppointmentResultDto {
   appointment: PublicBookedAppointmentDto;
   manageUrl: string;
-  telegramBotUrl: string;
+  telegramBotUrl: string | null;
   prepayment: PublicPrepaymentBlock | null;
 }
 
-function buildClientTelegramBotUrl(manageToken: string): string {
-  const botUsername = env.TELEGRAM_BOT_USERNAME.trim() || 'zapis_kg_bot';
-  return `https://t.me/${botUsername}?start=client_${manageToken}`;
+function buildClientTelegramBotUrl(manageToken: string) {
+  return telegramStartLink('client_' + manageToken);
 }
 
 function isAnyMasterChoice(

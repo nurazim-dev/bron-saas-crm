@@ -413,7 +413,7 @@ describe('Security Domain D: Business-Logic Abuse, 20-Way Concurrency Races & Po
           update_id: 900_000 + i,
           message: {
             message_id: 100 + i,
-            chat: { id: 770000 + i },
+            chat: { type: 'private', id: 770000 + i },
             text: `/start ${code}`,
           },
         }),
@@ -521,7 +521,7 @@ describe('Security Domain D: Business-Logic Abuse, 20-Way Concurrency Races & Po
         id: 'cb-locked-1',
         message: {
           message_id: 501,
-          chat: { id: 555444333 },
+          chat: { type: 'private', id: 555444333 },
         },
         data: `appt:${apptToMutate.id}:CONFIRMED`,
       },
@@ -548,7 +548,7 @@ describe('Security Domain D: Business-Logic Abuse, 20-Way Concurrency Races & Po
         id: 'cb-susp-1',
         message: {
           message_id: 502,
-          chat: { id: 555444333 },
+          chat: { type: 'private', id: 555444333 },
         },
         data: `appt:${apptToMutate.id}:CONFIRMED`,
       },

@@ -1,10 +1,10 @@
+import { telegramStartLink } from '../notifications/telegram-contract.js';
 import { AppointmentStatus } from '../../generated/prisma/client.js';
-import { env } from '../../config/env.js';
 import { audit, type AuditRequestContext } from '../../lib/audit.js';
 import { now as clockNow } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { isExclusionConstraintError } from '../../middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../lib/database-errors.js';
 import {
   lockAppointment,
   assertNoSlotOverlap,
@@ -64,7 +64,7 @@ export interface PublicManageAppointmentDto {
     canReschedule: boolean;
     rescheduleDisabledReason: ManageDisableReason | null;
   };
-  telegramBotUrl: string;
+  telegramBotUrl: string | null;
   prepayment: PublicPrepaymentBlock | null;
 }
 
@@ -172,7 +172,7 @@ function serializeManageAppointment(
       allowClientReschedule: appt.company.allowClientReschedule,
     },
     actions: computeActions(appt, appt.company, currentNow),
-    telegramBotUrl: `https://t.me/${env.TELEGRAM_BOT_USERNAME.trim() || 'zapis_kg_bot'}?start=client_${appt.manageToken}`,
+    telegramBotUrl: telegramStartLink('client_' + appt.manageToken),
     prepayment: buildPublicPrepaymentBlock(appt, appt.company, appt.service.name),
   };
 }

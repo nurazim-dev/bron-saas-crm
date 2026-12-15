@@ -26,7 +26,7 @@
     "test:security": "npm run test:security -w backend",
     "test:e2e": "npm run test:e2e -w frontend",
     "format": "npm run format -w backend && npm run format -w frontend",
-    "guard": "node scripts/autopilot-guard.mjs",
+    "guard": "node scripts/autopilot-guard.mjs && node scripts/route-inventory.mjs --check",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w backend",

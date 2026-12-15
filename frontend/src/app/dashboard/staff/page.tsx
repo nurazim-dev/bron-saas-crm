@@ -251,9 +251,11 @@ function StaffManagerContent() {
     try {
       const link = await createStaffTelegramLinkCode(member.id);
       setTelegramLinksByStaffId((prev) => ({ ...prev, [member.id]: link }));
-      if (link.deepLink) {
-        await navigator.clipboard.writeText(link.deepLink).catch(() => undefined);
+      if (!link.deepLink) {
+        toast.error('Ссылка недоступна. Имя Telegram-бота не настроено.');
+        return;
       }
+      await navigator.clipboard?.writeText(link.deepLink).catch(() => undefined);
       toast.success(`Ссылка привязки Telegram для ${member.name} создана`);
     } catch (err) {
       toast.error(getApiErrorMessage(err));

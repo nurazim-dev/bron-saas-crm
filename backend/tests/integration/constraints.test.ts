@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppointmentStatus, Prisma } from '../../src/generated/prisma/client.js';
 import { prisma } from '../../src/lib/prisma.js';
-import { isExclusionConstraintError } from '../../src/middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../src/lib/database-errors.js';
 import { truncateAllTables } from '../helpers/db.js';
 import {
   createAppointmentFactory,

@@ -310,14 +310,44 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
     const badSecret = await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'wrong-secret')
-      .send({ message: { chat: { id: 998877 }, text: `/start ${code}` } });
+      .send({
+        update_id: 100,
+        message: { chat: { type: 'private', id: 998877 }, text: `/start ${code}` },
+      });
     expect(badSecret.status).toBe(403);
 
+    const webhook = () =>
+      request(app)
+        .post('/api/v1/telegram/webhook')
+        .set('x-telegram-bot-api-secret-token', 'test-webhook-secret');
+    await webhook()
+      .send({ update_id: 95, message: { chat: { id: 998877, type: 'private' }, text: [] } })
+      .expect(400);
+    await webhook()
+      .send({
+        update_id: 96,
+        message: { chat: { id: 998877, type: 'group' }, text: `/start ${code}` },
+      })
+      .expect(200);
+    await webhook()
+      .send({
+        update_id: 97,
+        callback_query: {
+          id: 'group',
+          message: { chat: { id: 998877, type: 'supergroup' } },
+          data: `/start ${code}`,
+        },
+      })
+      .expect(200);
+    expect(await prisma.outboxMessage.count({ where: { recipient: '998877' } })).toBe(0);
     // Valid webhook secret -> links user1
     const goodHook = await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'test-webhook-secret')
-      .send({ message: { chat: { id: 998877 }, text: `/start ${code}` } });
+      .send({
+        update_id: 101,
+        message: { chat: { type: 'private', id: 998877 }, text: `/start ${code}` },
+      });
     expect(goodHook.status).toBe(200);
 
     const settings1 = await request(app)
@@ -340,7 +370,10 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
     await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'test-webhook-secret')
-      .send({ message: { chat: { id: 998877 }, text: `/start ${code2}` } });
+      .send({
+        update_id: 102,
+        message: { chat: { type: 'private', id: 998877 }, text: `/start ${code2}` },
+      });
 
     const settings2 = await request(app)
       .get('/api/v1/me/notification-settings')
@@ -353,7 +386,7 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
     await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'test-webhook-secret')
-      .send({ message: { chat: { id: 998877 }, text: '/stop' } });
+      .send({ update_id: 103, message: { chat: { type: 'private', id: 998877 }, text: '/stop' } });
 
     const settings1AfterStop = await request(app)
       .get('/api/v1/me/notification-settings')

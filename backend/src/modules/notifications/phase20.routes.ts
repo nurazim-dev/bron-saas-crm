@@ -1,3 +1,4 @@
+import { telegramUpdateSchema } from './telegram-contract.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, getAuthActor } from '../../middleware/authenticate.js';
@@ -7,7 +8,6 @@ import {
   createTelegramLinkCode,
   getMyNotificationSettings,
   processTelegramUpdate,
-  type TelegramWebhookUpdate,
   unlinkTelegram,
   updateMyNotificationSettings,
   verifyTelegramWebhookSecret,
@@ -52,7 +52,7 @@ export const telegramWebhookRouter = Router();
 
 telegramWebhookRouter.post('/webhook', async (req, res) => {
   verifyTelegramWebhookSecret(req.get('x-telegram-bot-api-secret-token'));
-  await processTelegramUpdate((req.body ?? {}) as TelegramWebhookUpdate);
+  await processTelegramUpdate(telegramUpdateSchema.parse(req.body));
   res.status(200).json({ ok: true });
 });
 

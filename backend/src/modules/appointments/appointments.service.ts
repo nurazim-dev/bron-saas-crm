@@ -25,7 +25,7 @@ import {
 } from '../../lib/datetime.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { isExclusionConstraintError } from '../../middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../lib/database-errors.js';
 import type { AuthenticatedActor } from '../../types/express.js';
 import { assertWithinMonthlyAppointmentLimit } from '../billing/billing.service.js';
 import { upsertClientInTx } from '../clients/clients.service.js';

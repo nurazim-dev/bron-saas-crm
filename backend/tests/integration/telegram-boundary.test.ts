@@ -32,7 +32,7 @@ it('links once and atomically queues confirmation without calling a provider', a
   });
   await processTelegramUpdate({
     update_id: 78001,
-    message: { chat: { id: 123456 }, text: `/start ${code.code}` },
+    message: { chat: { type: 'private', id: 123456 }, text: `/start ${code.code}` },
   });
   expect(
     await prisma.outboxMessage.count({
@@ -41,7 +41,7 @@ it('links once and atomically queues confirmation without calling a provider', a
   ).toBe(1);
   await processTelegramUpdate({
     update_id: 78001,
-    message: { chat: { id: 123456 }, text: `/start ${code.code}` },
+    message: { chat: { type: 'private', id: 123456 }, text: `/start ${code.code}` },
   });
   expect(await prisma.outboxMessage.count({ where: { recipient: '123456' } })).toBe(1);
   expect(

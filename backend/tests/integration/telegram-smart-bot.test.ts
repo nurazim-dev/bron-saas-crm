@@ -1,3 +1,4 @@
+import { env } from '../../src/config/env.js';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -10,7 +11,9 @@ import { truncateAllTables } from '../helpers/db.js';
 describe('Smart Telegram Bot ("Second Web"): staff & master notifications, inline status changes, stats, clear & client self-service', () => {
   const app = createApp();
 
+  const previousUsername = env.TELEGRAM_BOT_USERNAME;
   beforeEach(async () => {
+    env.TELEGRAM_BOT_USERNAME = 'zapis_test_bot';
     await truncateAllTables();
     resetRateLimitersForTest();
     await prisma.platformSetting.upsert({
@@ -21,6 +24,7 @@ describe('Smart Telegram Bot ("Second Web"): staff & master notifications, inlin
   });
 
   afterEach(() => {
+    env.TELEGRAM_BOT_USERNAME = previousUsername;
     resetClock();
   });
 
@@ -136,7 +140,7 @@ describe('Smart Telegram Bot ("Second Web"): staff & master notifications, inlin
         data: {
           appointment: { id: string };
           manageUrl: string;
-          telegramBotUrl: string;
+          telegramBotUrl: string | null;
         };
       }
     ).data;
@@ -276,6 +280,7 @@ describe('Smart Telegram Bot ("Second Web"): staff & master notifications, inlin
         })),
       });
 
+    env.TELEGRAM_BOT_USERNAME = '';
     // Client books 1st appointment for tomorrow (2026-11-12 08:00 UTC)
     const book1 = await request(app)
       .post(`/api/v1/public/companies/${ownerAuth.company.slug}/appointments`)
@@ -294,10 +299,11 @@ describe('Smart Telegram Bot ("Second Web"): staff & master notifications, inlin
         data: {
           appointment: { id: string };
           manageUrl: string;
-          telegramBotUrl: string;
+          telegramBotUrl: string | null;
         };
       }
     ).data;
+    expect(data1.telegramBotUrl).toBeNull();
     const manageToken = data1.manageUrl.split('/manage/')[1] ?? '';
 
     // Client clicks "Get reminders & manage in Telegram" -> /start client_<manageToken>

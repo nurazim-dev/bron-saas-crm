@@ -1,4 +1,5 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { type TelegramUpdate, telegramStartLink, isPrivateUpdate } from './telegram-contract.js';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env } from '../../config/env.js';
 import {
   AppointmentStatus,
@@ -30,23 +31,6 @@ import type { TelegramReplyMarkup } from './providers/types.js';
 
 function sha256Hex(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
-}
-
-export interface TelegramWebhookUpdate {
-  update_id?: number;
-  message?: {
-    message_id?: number;
-    text?: string;
-    chat?: { id?: number | string; type?: string };
-  };
-  callback_query?: {
-    id?: string;
-    data?: string;
-    message?: {
-      message_id?: number;
-      chat?: { id?: number | string; type?: string };
-    };
-  };
 }
 
 const STATUS_LABELS_RU: Record<AppointmentStatus, string> = {
@@ -209,11 +193,10 @@ async function issueTelegramLinkCodeForUser(companyId: string, userId: string) {
     },
   });
 
-  const botUsername = env.TELEGRAM_BOT_USERNAME.trim() || 'zapis_kg_bot';
   return {
     code,
     expiresAt: expiresAt.toISOString(),
-    deepLink: `https://t.me/${botUsername}?start=${code}`,
+    deepLink: telegramStartLink(code),
   };
 }
 
@@ -372,7 +355,8 @@ async function resolveActiveStaffByChatId(tx: DbClient, chatId: string) {
   };
 }
 
-export async function processTelegramUpdate(update: TelegramWebhookUpdate): Promise<void> {
+export async function processTelegramUpdate(update: TelegramUpdate): Promise<void> {
+  if (!isPrivateUpdate(update)) return;
   const isCallback = Boolean(update.callback_query);
   const rawChatId = isCallback
     ? update.callback_query?.message?.chat?.id
@@ -391,7 +375,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
     await tryAnswerCallbackQuery(update.callback_query.id);
   }
 
-  const updateKeyId = update.update_id ?? randomUUID();
+  const updateKeyId = update.update_id;
   const baseKey = `telegram-update:${chatId}:${updateKeyId}`;
 
   // Handle status change or client cancel outside the advisory-locked transaction when needed,

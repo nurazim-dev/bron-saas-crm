@@ -4,33 +4,8 @@ import { env } from '../../config/env.js';
 import { logger } from '../../lib/logger.js';
 import { processTelegramUpdate } from './telegram-link.service.js';
 
-const updatesSchema = z.object({
-  ok: z.literal(true),
-  result: z.array(
-    z.object({
-      update_id: z.number().int().nonnegative(),
-      message: z
-        .object({
-          message_id: z.number().int().optional(),
-          text: z.string().optional(),
-          chat: z.object({ id: z.number().int(), type: z.string() }),
-        })
-        .optional(),
-      callback_query: z
-        .object({
-          id: z.string(),
-          data: z.string().optional(),
-          message: z
-            .object({
-              message_id: z.number().int().optional(),
-              chat: z.object({ id: z.number().int(), type: z.string() }),
-            })
-            .optional(),
-        })
-        .optional(),
-    }),
-  ),
-});
+import { telegramUpdateSchema, isPrivateUpdate } from './telegram-contract.js';
+const updatesSchema = z.object({ ok: z.literal(true), result: z.array(telegramUpdateSchema) });
 
 /** Run in the API process only, independently of the notification worker. */
 export function startTelegramPolling(): { stop(): Promise<void> } | null {
@@ -69,8 +44,7 @@ export function startTelegramPolling(): { stop(): Promise<void> } | null {
         for (const update of updates.result) {
           if (signal.aborted) return;
           // Staff and client notifications may only be linked to a private conversation.
-          const chatType = update.message?.chat.type ?? update.callback_query?.message?.chat.type;
-          if (chatType === 'private') {
+          if (isPrivateUpdate(update)) {
             await processTelegramUpdate(update);
           }
           // Acknowledge only after processing; failed updates are retried.

@@ -434,7 +434,7 @@ export interface PublicBookedAppointmentDto {
 export interface PublicCreateAppointmentResultDto {
   appointment: PublicBookedAppointmentDto;
   manageUrl: string;
-  telegramBotUrl?: string;
+  telegramBotUrl?: string | null;
   prepayment?: PublicPrepaymentBlockDto | null;
 }
 

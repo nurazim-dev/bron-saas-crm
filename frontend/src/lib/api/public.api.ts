@@ -132,7 +132,7 @@ export interface PublicManageAppointmentDto {
     canReschedule: boolean;
     rescheduleDisabledReason: ManageDisableReason | null;
   };
-  telegramBotUrl?: string;
+  telegramBotUrl?: string | null;
   prepayment?: PublicPrepaymentBlockDto | null;
 }
 

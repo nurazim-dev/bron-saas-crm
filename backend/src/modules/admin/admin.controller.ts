@@ -1,3 +1,4 @@
+import { sendProofDownloadResponse } from '../payments/payment-proof.http.js';
 import type { RequestHandler } from 'express';
 import { DateTime } from 'luxon';
 import { extractAuditContext } from '../../lib/audit.js';
@@ -12,10 +13,7 @@ import {
   recordOfflinePayment,
   rejectPayment,
 } from '../billing/billing.service.js';
-import {
-  readSubscriptionProofForAdmin,
-  sendProofDownloadResponse,
-} from '../payments/payment-proof.service.js';
+import { readSubscriptionProofForAdmin } from '../payments/payment-proof.service.js';
 import { getAdminActor } from './admin-auth.middleware.js';
 import type {
   AdminAdjustSubscriptionBody,
