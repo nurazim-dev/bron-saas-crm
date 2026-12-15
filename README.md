@@ -153,7 +153,7 @@
 | :--- | :--- |
 | **Runtime & Монорепозиторий** | Node.js `>= 22` (`.nvmrc`: `24`), npm workspaces (`backend`, `frontend`) |
 | **Backend API и Worker** | Express `5.3`, TypeScript `~6.0` (`strict: true`, `noUncheckedIndexedAccess`), Prisma `7.10` (`@prisma/adapter-pg`), Zod `4.6`, Argon2id, JWT (`httpOnly` refresh + in-memory access), OTPlib `13.6`, Sharp `0.35`, Helmet `8.3`, Pino `10.4` |
-| **База данных** | PostgreSQL `17` + расширение `btree_gist`, `27` SQL-миграций (GiST exclusion и CHECK-ограничения) |
+| **База данных** | PostgreSQL `17` + расширение `btree_gist`, `28` SQL-миграций (GiST exclusion и CHECK-ограничения) |
 | **Frontend Web (PWA)** | Next.js `16.4` (App Router), React `19.3`, Tailwind CSS `4.3`, shadcn/ui, Zustand `5.1`, React Hook Form `7.92` + Zod, Luxon `3.7`, `qrcode.react` |
 | **Тестирование и CI** | Vitest `5.1` + Supertest (интеграционные, конкурентные и security-тесты на `zapis_test`), Playwright `1.65` (Chromium E2E), Docker Compose + Mailpit, GitHub Actions |
 
@@ -175,7 +175,7 @@ flowchart LR
 - `backend/` — Express 5 REST API (`/api/v1`) и асинхронный Outbox Worker (`dist/worker/index.js`)
   - `src/modules/` — `admin`, `analytics`, `appointments`, `auth`, `availability`, `billing`, `clients`, `company`, `health`, `media`, `notifications`, `onboarding`, `payments`, `platform`, `public`, `search`, `services`, `staff`, `time-off`
   - `src/cli/` — `create-admin.ts`, `reset-admin-password.ts`, `reset-admin-2fa.ts`
-  - `prisma/` — схема БД, `27` миграций и идемпотентный demo-seed
+  - `prisma/` — схема БД, `28` миграций и идемпотентный demo-seed
   - `tests/` — `unit/`, `integration/`, `security/` (запуск против изолированной БД `zapis_test`)
 - `frontend/` — Next.js App Router веб-приложение
   - `src/app/` — Лендинг (`/`), Авторизация (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`), Кабинет (`/dashboard/*`), Админка (`/admin/*`), Публичная запись (`/b/[slug]`, `/manage/[token]`), Правовые страницы (`/privacy`, `/terms`)
@@ -195,7 +195,7 @@ flowchart LR
 - **Криптография и токены:** высокоэнтропийные одноразовые токены сброса пароля, приглашений, manage-ссылок и Telegram-кодов (хеширование `SHA-256` в БД, никогда не попадают в логи), шифрование секретов `AES-256-GCM` с проверкой 16-байтового тега аутентификации.
 - **Периметр и данные:** строгая проверка `Origin` для cookie-эндпоинтов, заголовки безопасности (`CSP`, `X-Content-Type-Options`, `frame-ancestors`), фильтрация null-байтов/управляющих символов, защита CSV-экспорта от formula injection, полная очистка PII во всех таблицах при анонимизации клиента.
 - **Автоматический контроль качества (`npm run gate:full`):**
-  - `52` файла / `236` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
+  - `52` файла / `239` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
   - `4` файла / `17` атакующих и регрессионных тестов безопасности (`npm run test:security`)
   - `28` E2E-сценариев в Playwright Chromium
   - TypeScript `strict: true` + `noUncheckedIndexedAccess`, ESLint (`--max-warnings 0`), Prettier
