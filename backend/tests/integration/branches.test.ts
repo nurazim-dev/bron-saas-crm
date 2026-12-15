@@ -1,6 +1,10 @@
 import * as auditModule from '../../src/lib/audit.js';
 import { deleteStaffForCompany } from '../../src/modules/staff/staff.service.js';
-import { createCompanyFactory, createUserFactory } from '../helpers/factories.js';
+import {
+  createServiceFactory,
+  createCompanyFactory,
+  createUserFactory,
+} from '../helpers/factories.js';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -118,4 +122,44 @@ it('rolls branch membership back with staff deletion when auditing fails', async
   expect(await prisma.branchStaff.count({ where: link })).toBe(1);
   await deleteStaffForCompany(companyId, member.id);
   expect(await prisma.branchStaff.count({ where: link })).toBe(0);
+});
+
+it('rejects foreign or inactive services and clears links on archival', async () => {
+  await truncateAllTables();
+  const a = await registerOwnerAndCompany({
+    email: 'services@example.test',
+    ownerName: 'Owner',
+    companyName: 'Salon',
+    businessType: 'BEAUTY_SALON',
+    password: 'BranchPassword123!',
+    termsAccepted: true,
+  });
+  const b = await createCompanyFactory({});
+  const companyId = a.company.id;
+  const app = request(createApp());
+  const branch = await prisma.branch.create({
+    data: { companyId, name: 'East', timezone: 'Asia/Bishkek' },
+  });
+  const url = '/api/v1/company/branches/' + branch.id + '/services';
+  const auth = { Authorization: 'Bearer ' + a.accessToken };
+  const assign = (serviceId: string) => app.put(url).set(auth).send({ serviceId, assigned: true });
+  const service = await createServiceFactory(companyId);
+  const foreign = await createServiceFactory(b.id);
+  await assign(foreign.id).expect(404);
+  await expect(
+    prisma.branchService.create({
+      data: { companyId, branchId: branch.id, serviceId: foreign.id },
+    }),
+  ).rejects.toMatchObject({ code: 'P2003' });
+  const disabled = await createServiceFactory(companyId, { isActive: false });
+  await assign(disabled.id).expect(404);
+  await assign(service.id).expect(204);
+  const where = { companyId, branchId: branch.id, serviceId: service.id };
+  expect(await prisma.branchService.count({ where })).toBe(1);
+  await app
+    .delete('/api/v1/services/' + service.id)
+    .set(auth)
+    .expect(204);
+  expect(await prisma.branchService.count({ where })).toBe(0);
+  await assign(service.id).expect(404);
 });

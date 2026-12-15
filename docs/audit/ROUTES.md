@@ -1,6 +1,6 @@
 # Маршруты API
 
-Сгенерировано scripts/route-inventory.mjs. Операций — 170. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
+Сгенерировано scripts/route-inventory.mjs. Операций — 171. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
 
 | Операция | Сессия | Права | Валидация | Подписка | Файл |
 | --- | --- | --- | --- | --- | --- |
@@ -171,6 +171,7 @@
 | `PUT /api/v1/admin/settings` | admin | — | ✓ | — | admin/admin.routes.ts |
 | `PUT /api/v1/clients/:id/tags` | staff | customer.read + customer.update | ✓ | ✓ | clients/clients.routes.ts |
 | `PUT /api/v1/company/branches/:id` | staff | organization.manage | ✓ | ✓ | company/company.routes.ts |
+| `PUT /api/v1/company/branches/:id/services` | staff | organization.manage + service.manage | ✓ | ✓ | company/company.routes.ts |
 | `PUT /api/v1/company/branches/:id/staff` | staff | organization.manage + staff.manage | ✓ | ✓ | company/company.routes.ts |
 | `PUT /api/v1/staff/:id/services` | staff | staff.manage | ✓ | ✓ | staff/staff.routes.ts |
 | `PUT /api/v1/staff/:id/working-hours` | staff | staff.manage | ✓ | ✓ | staff/staff.routes.ts |

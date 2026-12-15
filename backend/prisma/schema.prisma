@@ -269,6 +269,7 @@ model PasswordResetToken {
 }
 
 model Service {
+  branchAssignments BranchService[]
   id           String          @id @default(uuid()) @db.Uuid
   companyId    String          @db.Uuid
   name         String
@@ -753,6 +754,7 @@ model AuthSession {
 }
 
 model Branch {
+  services BranchService[]
   staff BranchStaff[]
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId  String    @db.Uuid
@@ -776,4 +778,15 @@ model BranchStaff {
 
   @@id([companyId, branchId, userId])
   @@index([companyId, userId])
+}
+
+model BranchService {
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  serviceId String @db.Uuid
+  branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  service   Service @relation(fields: [serviceId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, branchId, serviceId])
+  @@index([companyId, serviceId])
 }

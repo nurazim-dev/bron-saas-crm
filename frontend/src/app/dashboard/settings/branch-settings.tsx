@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, type FormEvent } from 'react';
 import { BranchAssignments } from './branch-assignments';
+import { listServices } from '@/lib/api/services.api';
 import { listStaff } from '@/lib/api/staff.api';
 import { MapPin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  assignBranchService,
   assignBranchStaff,
   archiveBranch,
   loadBranches,
@@ -157,6 +159,30 @@ export function BranchSettings({ company }: { company: BranchDetails }) {
                                 staff: checked
                                   ? [...item.staff, { userId }]
                                   : item.staff.filter((s) => s.userId !== userId),
+                              },
+                        ) ?? [],
+                    );
+                  }}
+                />
+              )}
+              {!row.isPrimary && !editing && (
+                <BranchAssignments
+                  title="Услуги"
+                  selected={row.services.map((s) => s.serviceId)}
+                  load={listServices}
+                  disabled={!!confirm}
+                  assign={async (serviceId, checked) => {
+                    await assignBranchService(row.id, serviceId, checked);
+                    setItems(
+                      (rows) =>
+                        rows?.map((item) =>
+                          item.id !== row.id
+                            ? item
+                            : {
+                                ...item,
+                                services: checked
+                                  ? [...item.services, { serviceId }]
+                                  : item.services.filter((s) => s.serviceId !== serviceId),
                               },
                         ) ?? [],
                     );

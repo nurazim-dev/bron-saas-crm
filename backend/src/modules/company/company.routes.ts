@@ -9,6 +9,7 @@ import {
   updateCompanyController,
 } from './company.controller.js';
 import {
+  assignService,
   assignStaff,
   branches,
   createBranch,
@@ -16,6 +17,7 @@ import {
   archiveBranch,
 } from './branches.controller.js';
 import {
+  branchServiceBody,
   branchStaffBody,
   branchBody,
   branchParams,
@@ -67,4 +69,12 @@ companyRouter.put(
   requireWritableSubscription,
   validate({ params: branchParams, body: branchStaffBody }),
   assignStaff,
+);
+companyRouter.put(
+  '/branches/:id/services',
+  ...owner,
+  requirePermission('service.manage'),
+  requireWritableSubscription,
+  validate({ params: branchParams, body: branchServiceBody }),
+  assignService,
 );

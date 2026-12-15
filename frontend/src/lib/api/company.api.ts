@@ -62,6 +62,7 @@ export interface BranchDetails {
 }
 export interface Branch extends BranchDetails {
   staff: { userId: string }[];
+  services: { serviceId: string }[];
   id: string;
   isPrimary: boolean;
 }
@@ -81,4 +82,8 @@ export async function archiveBranch(id: string) {
 
 export async function assignBranchStaff(branchId: string, userId: string, assigned: boolean) {
   await apiClient.put(branchPath + '/' + branchId + '/staff', { userId, assigned });
+}
+
+export async function assignBranchService(branchId: string, serviceId: string, assigned: boolean) {
+  await apiClient.put(branchPath + '/' + branchId + '/services', { serviceId, assigned });
 }

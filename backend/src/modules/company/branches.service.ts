@@ -8,6 +8,10 @@ import type { BranchInput } from './company.schemas.js';
 
 const selectBranch = (companyId: string) =>
   ({
+    services: {
+      where: { companyId, service: { companyId, deletedAt: null } },
+      select: { serviceId: true },
+    },
     staff: { where: { companyId, user: { companyId, deletedAt: null } }, select: { userId: true } },
     id: true,
     name: true,
@@ -72,6 +76,16 @@ export async function changeBranch(
   }
 }
 
+async function lockAdditionalBranch(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  companyId: string,
+  branchId: string,
+) {
+  const branches = await tx.$queryRaw<
+    { id: string }[]
+  >`SELECT id FROM "Branch" WHERE id=${branchId}::uuid AND "companyId"=${companyId}::uuid AND NOT "isPrimary" AND "archivedAt" IS NULL FOR UPDATE`;
+  if (!branches.length) throw new AppError('NOT_FOUND', 404, 'Branch not found');
+}
 export async function setBranchStaff(
   actor: { companyId: string; userId: string },
   branchId: string,
@@ -81,10 +95,7 @@ export async function setBranchStaff(
 ) {
   const { companyId } = actor;
   return prisma.$transaction(async (tx) => {
-    const branches = await tx.$queryRaw<
-      { id: string }[]
-    >`SELECT id FROM "Branch" WHERE id=${branchId}::uuid AND "companyId"=${companyId}::uuid AND NOT "isPrimary" AND "archivedAt" IS NULL FOR UPDATE`;
-    if (!branches.length) throw new AppError('NOT_FOUND', 404, 'Branch not found');
+    await lockAdditionalBranch(tx, companyId, branchId);
     const staff = await tx.$queryRaw<
       { id: string }[]
     >`SELECT id FROM "User" WHERE id=${userId}::uuid AND "companyId"=${companyId}::uuid AND "deletedAt" IS NULL AND ("isActive" OR NOT ${assigned}) FOR UPDATE`;
@@ -102,6 +113,38 @@ export async function setBranchStaff(
         entityType: 'Branch',
         entityId: branchId,
         metadata: { userId },
+        context,
+      });
+  });
+}
+
+export async function setBranchService(
+  actor: { companyId: string; userId: string },
+  branchId: string,
+  serviceId: string,
+  assigned: boolean,
+  context: AuditRequestContext,
+) {
+  const { companyId } = actor;
+  return prisma.$transaction(async (tx) => {
+    await lockAdditionalBranch(tx, companyId, branchId);
+    const service = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT id FROM "Service" WHERE id=${serviceId}::uuid AND "companyId"=${companyId}::uuid AND "deletedAt" IS NULL AND ("isActive" OR NOT ${assigned}) FOR UPDATE`;
+    if (!service.length) throw new AppError('NOT_FOUND', 404, 'Service not found');
+    const link = { companyId, branchId, serviceId };
+    const result = assigned
+      ? await tx.branchService.createMany({ data: [link], skipDuplicates: true })
+      : await tx.branchService.deleteMany({ where: link });
+    if (result.count)
+      await audit(tx, {
+        actorType: AuditActor.USER,
+        actorId: actor.userId,
+        companyId,
+        action: assigned ? 'branch.service.assign' : 'branch.service.remove',
+        entityType: 'Branch',
+        entityId: branchId,
+        metadata: { serviceId },
         context,
       });
   });

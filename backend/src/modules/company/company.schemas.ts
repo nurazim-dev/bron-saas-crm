@@ -137,3 +137,6 @@ export type BranchInput = z.infer<typeof branchBody>;
 export const branchStaffBody = z
   .object({ userId: z.string().uuid(), assigned: z.boolean() })
   .strict();
+export const branchServiceBody = z
+  .object({ serviceId: z.string().uuid(), assigned: z.boolean() })
+  .strict();

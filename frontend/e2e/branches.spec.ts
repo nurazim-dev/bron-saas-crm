@@ -11,6 +11,11 @@ test('Owner manages additional locations on mobile', async ({ page }) => {
     },
   });
   expect(registration.status()).toBe(201);
+  const created = await page.request.post('/api/v1/services', {
+    headers: { Authorization: 'Bearer ' + (await registration.json()).data.accessToken },
+    data: { name: 'Укладка', price: 500, durationMin: 30 },
+  });
+  expect(created.status()).toBe(201);
   await page.goto('/dashboard/settings');
   const panel = page.locator('#branches');
   const click = (name: string) => panel.getByRole('button', { name, exact: true }).click();
@@ -34,7 +39,12 @@ test('Owner manages additional locations on mobile', async ({ page }) => {
   await expect(panel.getByRole('checkbox', { name: 'Владелец' })).not.toBeChecked();
   await panel.getByRole('checkbox', { name: 'Владелец' }).check();
   await expect(panel.getByRole('button', { name: 'Сотрудники · 1' })).toBeVisible();
+  await click('Услуги · 0');
+  await panel.getByRole('checkbox', { name: 'Укладка' }).check();
+  await expect(panel.getByRole('button', { name: 'Услуги · 1' })).toBeVisible();
   await page.reload();
+  await click('Услуги · 1');
+  await expect(panel.getByRole('checkbox', { name: 'Укладка' })).toBeChecked();
   await click('Сотрудники · 1');
   await expect(panel.getByRole('checkbox', { name: 'Владелец' })).toBeChecked();
   await panel.getByRole('checkbox', { name: 'Владелец' }).uncheck();
