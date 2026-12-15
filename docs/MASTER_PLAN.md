@@ -1,0 +1,41 @@
+# Zapis KG 2.0 — Business Management Platform
+
+Новая последовательность работ от 15 декабря 2026. Статус каждого этапа в [очереди](TASK_QUEUE.md).
+
+- Phase 01 — Recover existing repository state.
+- Phase 02 — Complete architecture audit.
+- Phase 03 — Create database migration strategy.
+- Phase 04 — Research design references.
+- Phase 05 — Create Zapis KG branding.
+- Phase 06 — Establish design system.
+- Phase 07 — Reconstruct application architecture.
+- Phase 08 — Implement secure authentication.
+- Phase 09 — Implement multi-tenant organization system.
+- Phase 10 — Implement roles and permissions.
+- Phase 11 — Implement onboarding and branches.
+- Phase 12 — Implement employee management.
+- Phase 13 — Implement service management.
+- Phase 14 — Implement scheduling.
+- Phase 15 — Implement availability engine.
+- Phase 16 — Implement concurrency-safe booking.
+- Phase 17 — Build professional calendar.
+- Phase 18 — Build public booking pages.
+- Phase 19 — Build customer CRM.
+- Phase 20 — Build operational dashboard.
+- Phase 21 — Implement finance and reports.
+- Phase 22 — Implement notification infrastructure.
+- Phase 23 — Implement Telegram integration.
+- Phase 24 — Implement customer retention features.
+- Phase 25 — Implement subscription entitlements.
+- Phase 26 — Implement manual billing workflows.
+- Phase 27 — Implement platform administration.
+- Phase 28 — Build public marketing website.
+- Phase 29 — Complete responsive design.
+- Phase 30 — Complete localization and themes.
+- Phase 31 — Audit security and privacy.
+- Phase 32 — Optimize database and application performance.
+- Phase 33 — Complete automated testing.
+- Phase 34 — Validate infrastructure and backups.
+- Phase 35 — Prepare authorized deployment.
+- Phase 36 — Verify deployed functionality.
+- Phase 37 — Produce complete release documentation.

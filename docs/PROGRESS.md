@@ -1,0 +1,9 @@
+# Zapis KG 2.0 · 15 декабря 2026
+
+Ветка codex/zapis-kg-rebuild от 16fe772. Фаза 01 TESTED локально. Выкладка не проводилась.
+
+- 6a73dae — reminders.service.ts и phase20-notifications.test.ts используют одинаковое время для месячного лимита.
+- dfd3061 — scripts/gate.mjs, scripts/test-database.*, scripts/setup-local.mjs, package.json, тесты и их подготовка, README, CI и production Compose. Базу разработки не сбрасывали.
+- Контрольная точка — [инвентаризация](audit/INITIAL_AUDIT.md), [результаты](quality/TEST_RESULTS.md), [решения](DECISIONS.md), [ограничения](BLOCKERS.md), [план](MASTER_PLAN.md), [очередь](TASK_QUEUE.md) и [продолжение](NEXT_TASK.md).
+
+Существующий каталог artifacts/ сохранён вне Git. Тестовый контейнер удалён, локальные серверы остановлены.
