@@ -49,11 +49,13 @@ function applyQuietHours(
 
 export async function cancelPendingReminders(
   tx: TransactionClient,
+  companyId: string,
   appointmentId: string,
 ): Promise<void> {
   await tx.outboxMessage.updateMany({
     where: {
       appointmentId,
+      companyId,
       status: OutboxStatus.PENDING,
       kind: { in: [...REMINDER_KINDS] },
     },
@@ -361,7 +363,7 @@ export async function markManualReminderSent(actor: AuthenticatedActor, appointm
   }
 
   const updated = await prisma.appointment.update({
-    where: { id: existing.id },
+    where: { id: existing.id, companyId: actor.companyId },
     data: { manualReminderSentAt: currentNow },
     select: { id: true, manualReminderSentAt: true },
   });
@@ -385,7 +387,7 @@ export function registerReminderOutboxHooks(): void {
       }
 
       const appt = await db.appointment.findUnique({
-        where: { id: message.appointmentId },
+        where: { id: message.appointmentId, companyId: message.companyId },
         include: {
           company: {
             include: {

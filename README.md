@@ -195,7 +195,7 @@ flowchart LR
 - **Криптография и токены:** высокоэнтропийные одноразовые токены сброса пароля, приглашений, manage-ссылок и Telegram-кодов (хеширование `SHA-256` в БД, никогда не попадают в логи), шифрование секретов `AES-256-GCM` с проверкой 16-байтового тега аутентификации.
 - **Периметр и данные:** строгая проверка `Origin` для cookie-эндпоинтов, заголовки безопасности (`CSP`, `X-Content-Type-Options`, `frame-ancestors`), фильтрация null-байтов/управляющих символов, защита CSV-экспорта от formula injection, полная очистка PII во всех таблицах при анонимизации клиента.
 - **Автоматический контроль качества (`npm run gate:full`):**
-  - `52` файла / `233` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
+  - `52` файла / `236` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
   - `4` файла / `17` атакующих и регрессионных тестов безопасности (`npm run test:security`)
   - `28` E2E-сценариев в Playwright Chromium
   - TypeScript `strict: true` + `noUncheckedIndexedAccess`, ESLint (`--max-warnings 0`), Prettier

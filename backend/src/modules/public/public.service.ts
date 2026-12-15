@@ -615,9 +615,8 @@ async function bookSingleMasterInTransaction(
   try {
     return await prisma.$transaction(async (tx: TransactionClient) => {
       // BR-12: Lock strictly ONE master at a time inside the transaction
-      await lockMastersForUpdate(tx, [masterId]);
-
       const company = await resolveEnabledCompanyBySlug(tx, slug);
+      await lockMastersForUpdate(tx, company.id, [masterId]);
       const { master, service, services, packageRef } = await resolveBookableMasterAndService(
         tx,
         company.id,

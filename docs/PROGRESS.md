@@ -7,3 +7,7 @@
 - Контрольная точка — [инвентаризация](audit/INITIAL_AUDIT.md), [результаты](quality/TEST_RESULTS.md), [решения](DECISIONS.md), [ограничения](BLOCKERS.md), [план](MASTER_PLAN.md), [очередь](TASK_QUEUE.md) и [продолжение](NEXT_TASK.md).
 
 Существующий каталог artifacts/ сохранён вне Git. Тестовый контейнер удалён, локальные серверы остановлены.
+
+## Фаза 02 · TESTED
+
+Ветка codex/zapis-kg-rebuild. [Архитектура](audit/ARCHITECTURE_AUDIT.md), [защита](audit/SECURITY_AUDIT.md), [165 операций](audit/ROUTES.md). Исправлены блокировки, конкурентные статусы, атомарность удаления и маскирование URL. Полный локальный прогон прошёл. Следующий шаг — миграции.

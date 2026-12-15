@@ -325,6 +325,9 @@ describe('Phase 26: Security Sweeps, Isolation & Redaction', () => {
     expect(logged).not.toContain('ABCD-1234');
     expect(logged).toContain('[REDACTED]');
 
+    expect(scrubSensitiveUrl('/api/v1/public/manage/private-value/reschedule?token=second')).toBe(
+      '/api/v1/public/manage/[REDACTED]/reschedule?token=[REDACTED]',
+    );
     expect(scrubSensitiveUrl('/api/v1/public/appointments?manageToken=secret123')).toBe(
       '/api/v1/public/appointments?manageToken=[REDACTED]',
     );
