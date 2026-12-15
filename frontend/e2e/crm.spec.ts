@@ -114,7 +114,7 @@ test('CRM Phase 3: tags, CSV import preview/execute, client merge preserving his
 
   // Capture desktop & mobile screenshots with tags & imported client
   await page.screenshot({
-    path: '../artifacts/bron-crm/clients-desktop.png',
+    path: '../.tmp/crm-qa/bron-crm/clients-desktop.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -124,7 +124,7 @@ test('CRM Phase 3: tags, CSV import preview/execute, client merge preserving his
     true,
   );
   await page.screenshot({
-    path: '../artifacts/bron-crm/clients-mobile.png',
+    path: '../.tmp/crm-qa/bron-crm/clients-mobile.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -158,6 +158,15 @@ test('CRM Phase 3: tags, CSV import preview/execute, client merge preserving his
   await page.reload();
   await expect(page.getByText('История записей (2)')).toBeVisible();
 
+  await expect(page.getByText(/Подтверждено за вычетом возвратов/)).toBeVisible();
+  await page.locator('#client-email').fill('crm-client@example.test');
+  await page.locator('#client-lang').selectOption('KY');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.getByText('Данные клиента сохранены')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#client-email')).toHaveValue('crm-client@example.test');
+  await expect(page.locator('#client-lang')).toHaveValue('KY');
+
   // 5. Global Search from header
   await page.getByTestId('global-search-trigger').click();
   const searchDialog = page.getByRole('dialog');
@@ -172,7 +181,7 @@ test('CRM Phase 3: tags, CSV import preview/execute, client merge preserving his
   await page.goto('/dashboard/analytics');
   await expect(page.getByText('Оценка по завершённым визитам')).toBeVisible();
   await page.screenshot({
-    path: '../artifacts/bron-crm/analytics-crm.png',
+    path: '../.tmp/crm-qa/bron-crm/analytics-crm.png',
     fullPage: true,
     animations: 'disabled',
   });

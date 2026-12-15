@@ -68,6 +68,8 @@ export const createClientSchema = z.object({
 
 export const updateClientSchema = z
   .object({
+    email: z.string().trim().toLowerCase().max(254).email().nullable().optional(),
+    locale: z.enum(['RU', 'KY', 'EN']).optional(),
     name: z
       .string()
       .transform((val) => sanitizeText(val))
@@ -81,10 +83,9 @@ export const updateClientSchema = z
       .optional(),
     isBlocked: z.boolean().optional(),
   })
-  .refine(
-    (data) => data.name !== undefined || data.notes !== undefined || data.isBlocked !== undefined,
-    { message: 'At least one field must be provided' },
-  );
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided',
+  });
 
 export const anonymizeClientSchema = z.object({
   confirm: z.literal(true),

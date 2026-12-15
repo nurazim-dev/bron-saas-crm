@@ -439,7 +439,7 @@ export async function getClientDetail(
   const statsMasterSql =
     actor.role === 'MASTER' ? Prisma.sql`AND a."masterId" = ${actor.userId}::uuid` : Prisma.empty;
 
-  const [statsRows, totalAppointments, appointments, tagsMap] = await Promise.all([
+  const [statsRows, totalAppointments, appointments, tagsMap, payments] = await Promise.all([
     prisma.$queryRaw<
       Array<{
         visits: bigint;
@@ -490,9 +490,26 @@ export async function getClientDetail(
       },
     }),
     loadTagsMapForClients(actor.companyId, [client.id]),
+    actor.role === 'OWNER' && !actor.imp
+      ? prisma.businessPayment.groupBy({
+          by: ['kind'],
+          where: {
+            companyId: actor.companyId,
+            clientId: client.id,
+            status: 'CONFIRMED',
+            currency: 'KGS',
+          },
+          _sum: { amount: true },
+        })
+      : null,
   ]);
 
   const s = statsRows[0];
+  const net = payments?.reduce(
+    (total, p) =>
+      p.kind === 'REFUND' ? total.minus(p._sum.amount ?? 0) : total.plus(p._sum.amount ?? 0),
+    new Prisma.Decimal(0),
+  );
 
   return {
     client: {
@@ -503,6 +520,7 @@ export async function getClientDetail(
       isBlocked: client.isBlocked,
       blockedAt: client.blockedAt ? client.blockedAt.toISOString() : null,
       locale: client.locale,
+      ...(net !== undefined ? { email: client.email, confirmedNetKgs: net.toFixed(2) } : {}),
       anonymizedAt: client.anonymizedAt ? client.anonymizedAt.toISOString() : null,
       createdAt: client.createdAt.toISOString(),
       tags: tagsMap.get(client.id) ?? [],
@@ -549,64 +567,69 @@ export async function updateClient(
   auditCtx?: AuditRequestContext,
 ) {
   const currentTime = now();
-  const existing = await prisma.client.findFirst({
-    where: { id: clientId, companyId: actor.companyId, mergedAt: null },
-  });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Client not found');
-  }
-  if (existing.anonymizedAt) {
-    throw new AppError('CONFLICT', 409, 'Anonymized client cannot be modified');
-  }
-
-  const updated = await prisma.client.update({
-    where: { id: existing.id },
-    data: {
-      ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(input.notes !== undefined ? { notes: input.notes } : {}),
-      ...(input.isBlocked !== undefined
-        ? {
-            isBlocked: input.isBlocked,
-            blockedAt: input.isBlocked ? currentTime : null,
-          }
-        : {}),
-      updatedAt: currentTime,
-    },
-  });
-
-  if (input.isBlocked !== undefined && input.isBlocked !== existing.isBlocked) {
-    await audit(prisma, {
-      actorType: 'USER',
-      actorId: actor.userId,
-      companyId: actor.companyId,
-      action: input.isBlocked ? 'client.block' : 'client.unblock',
-      entityType: 'Client',
-      entityId: updated.id,
-      context: auditCtx,
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Client" WHERE id=${clientId}::uuid AND "companyId"=${actor.companyId}::uuid AND "mergedAt" IS NULL FOR UPDATE`;
+    const existing = await tx.client.findFirst({
+      where: { id: clientId, companyId: actor.companyId, mergedAt: null },
     });
-  } else {
-    await audit(prisma, {
-      actorType: 'USER',
-      actorId: actor.userId,
-      companyId: actor.companyId,
-      action: 'client.update',
-      entityType: 'Client',
-      entityId: updated.id,
-      context: auditCtx,
-    });
-  }
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, 'Client not found');
+    }
+    if (existing.anonymizedAt) {
+      throw new AppError('CONFLICT', 409, 'Anonymized client cannot be modified');
+    }
 
-  return {
-    id: updated.id,
-    name: updated.name,
-    phone: updated.phone,
-    notes: updated.notes,
-    isBlocked: updated.isBlocked,
-    blockedAt: updated.blockedAt ? updated.blockedAt.toISOString() : null,
-    locale: updated.locale,
-    anonymizedAt: updated.anonymizedAt ? updated.anonymizedAt.toISOString() : null,
-    createdAt: updated.createdAt.toISOString(),
-  };
+    const updated = await tx.client.update({
+      where: { id: existing.id, companyId: actor.companyId },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.email !== undefined ? { email: input.email } : {}),
+        ...(input.locale !== undefined ? { locale: input.locale } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.isBlocked !== undefined
+          ? {
+              isBlocked: input.isBlocked,
+              blockedAt: input.isBlocked ? currentTime : null,
+            }
+          : {}),
+        updatedAt: currentTime,
+      },
+    });
+
+    if (input.isBlocked !== undefined && input.isBlocked !== existing.isBlocked) {
+      await audit(tx, {
+        actorType: 'USER',
+        actorId: actor.userId,
+        companyId: actor.companyId,
+        action: input.isBlocked ? 'client.block' : 'client.unblock',
+        entityType: 'Client',
+        entityId: updated.id,
+        context: auditCtx,
+      });
+    } else {
+      await audit(tx, {
+        actorType: 'USER',
+        actorId: actor.userId,
+        companyId: actor.companyId,
+        action: 'client.update',
+        entityType: 'Client',
+        entityId: updated.id,
+        context: auditCtx,
+      });
+    }
+
+    return {
+      id: updated.id,
+      name: updated.name,
+      phone: updated.phone,
+      notes: updated.notes,
+      isBlocked: updated.isBlocked,
+      blockedAt: updated.blockedAt ? updated.blockedAt.toISOString() : null,
+      locale: updated.locale,
+      anonymizedAt: updated.anonymizedAt ? updated.anonymizedAt.toISOString() : null,
+      createdAt: updated.createdAt.toISOString(),
+    };
+  });
 }
 
 export async function anonymizeClient(
@@ -644,9 +667,10 @@ export async function anonymizeClient(
     const anonPhone = `anon-${existing.id}`;
 
     const updated = await tx.client.update({
-      where: { id: existing.id },
+      where: { id: existing.id, companyId: actor.companyId },
       data: {
         name: 'Deleted client',
+        email: null,
         phone: anonPhone,
         telegramChatId: null,
         notes: null,

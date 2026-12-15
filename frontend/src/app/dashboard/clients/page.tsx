@@ -22,6 +22,7 @@ import {
   listClientTags,
   listClients,
 } from '@/lib/api/clients.api';
+import { formatDateInCompanyTz } from '@/lib/datetime';
 import { useAuthStore } from '@/stores/auth.store';
 
 const SEGMENT_CHIPS: Array<{ value: ClientSegment; label: string }> = [
@@ -36,6 +37,7 @@ const SEGMENT_CHIPS: Array<{ value: ClientSegment; label: string }> = [
 ];
 
 export default function DashboardClientsPage() {
+  const timezone = useAuthStore((s) => s.company?.timezone ?? 'Asia/Bishkek');
   const user = useAuthStore((s) => s.user);
   const isImpersonating = useAuthStore((s) => s.isImpersonating);
   const isOwner = user?.role === 'OWNER' && !isImpersonating;
@@ -316,7 +318,7 @@ export default function DashboardClientsPage() {
                     <th className="py-2 pr-4">Теги</th>
                     <th className="py-2 pr-4">Визиты</th>
                     <th className="py-2 pr-4">Неявки</th>
-                    <th className="py-2 pr-4">Выручка</th>
+                    <th className="py-2 pr-4">Сумма визитов</th>
                     <th className="py-2 pr-4">Последний визит</th>
                     <th className="py-2 text-right">Карточка</th>
                   </tr>
@@ -365,7 +367,7 @@ export default function DashboardClientsPage() {
                       <td className="py-3 pr-4">{client.stats.totalSpent} сом</td>
                       <td className="py-3 pr-4 text-xs text-muted-foreground">
                         {client.stats.lastVisitAt
-                          ? new Date(client.stats.lastVisitAt).toLocaleDateString('ru-RU')
+                          ? formatDateInCompanyTz(client.stats.lastVisitAt, timezone)
                           : '—'}
                       </td>
                       <td className="py-3 text-right">

@@ -8,6 +8,7 @@ import type { MergeClientsExecuteInput, MergeClientsPreviewInput } from './clien
 import type { ClientTagDto } from './clients-tags.service.js';
 
 interface LockedClientRow {
+  email: string | null;
   id: string;
   companyId: string;
   name: string;
@@ -99,6 +100,7 @@ export async function previewClientMerge(
         name: true,
         phone: true,
         notes: true,
+        email: true,
         isBlocked: true,
         blockedAt: true,
         anonymizedAt: true,
@@ -202,7 +204,7 @@ export async function executeClientMerge(
 
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<LockedClientRow[]>(Prisma.sql`
-      SELECT "id", "companyId", "name", "phone", "notes", "isBlocked", "blockedAt", "anonymizedAt", "mergedAt"
+      SELECT "id", "companyId", "name", "phone", "email","notes", "isBlocked", "blockedAt", "anonymizedAt", "mergedAt"
       FROM "Client"
       WHERE "companyId" = ${actor.companyId}::uuid
         AND "id" IN (${firstId}::uuid, ${secondId}::uuid)
@@ -237,6 +239,10 @@ export async function executeClientMerge(
       where: { companyId: actor.companyId, clientId: source.id },
     });
 
+    await tx.businessPayment.updateMany({
+      where: { companyId: actor.companyId, clientId: source.id },
+      data: { clientId: target.id },
+    });
     const resultingNotes = mergeClientNotes(source.notes, target.notes, input.notesStrategy);
     const resultingIsBlocked = target.isBlocked || source.isBlocked;
     const resultingBlockedAt = target.isBlocked
@@ -246,9 +252,10 @@ export async function executeClientMerge(
         : null;
 
     await tx.client.update({
-      where: { id: target.id },
+      where: { id: target.id, companyId: actor.companyId },
       data: {
         notes: resultingNotes,
+        email: target.email ?? source.email,
         isBlocked: resultingIsBlocked,
         blockedAt: resultingBlockedAt,
         updatedAt: currentTime,
@@ -256,7 +263,7 @@ export async function executeClientMerge(
     });
 
     await tx.client.update({
-      where: { id: source.id },
+      where: { id: source.id, companyId: actor.companyId },
       data: {
         mergedIntoClientId: target.id,
         mergedAt: currentTime,
@@ -264,6 +271,7 @@ export async function executeClientMerge(
         isBlocked: false,
         blockedAt: null,
         notes: null,
+        email: null,
         updatedAt: currentTime,
       },
     });

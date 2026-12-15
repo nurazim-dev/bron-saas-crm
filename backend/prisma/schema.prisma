@@ -367,6 +367,7 @@ model TimeOff {
 }
 
 model Client {
+  email              String?
   id                 String                @id @default(uuid()) @db.Uuid
   companyId          String                @db.Uuid
   name               String

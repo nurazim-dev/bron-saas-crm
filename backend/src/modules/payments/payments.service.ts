@@ -500,7 +500,10 @@ export async function createBusinessPayment(
         );
       }
       resolvedClientId = appt.clientId;
-    } else if (resolvedClientId) {
+    }
+    if (resolvedClientId) {
+      // Serialize payment creation with CRM merges so the source cannot receive a late payment.
+      await tx.$queryRaw`SELECT id FROM "Client" WHERE id=${resolvedClientId}::uuid AND "companyId"=${actor.companyId}::uuid FOR SHARE`;
       const client = await tx.client.findFirst({
         where: { id: resolvedClientId, companyId: actor.companyId, mergedAt: null },
         select: { id: true },
