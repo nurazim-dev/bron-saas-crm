@@ -8,8 +8,19 @@ import {
   getCompanyController,
   updateCompanyController,
 } from './company.controller.js';
-import { branches, createBranch, updateBranch, archiveBranch } from './branches.controller.js';
-import { branchBody, branchParams, updateCompanyBodySchema } from './company.schemas.js';
+import {
+  assignStaff,
+  branches,
+  createBranch,
+  updateBranch,
+  archiveBranch,
+} from './branches.controller.js';
+import {
+  branchStaffBody,
+  branchBody,
+  branchParams,
+  updateCompanyBodySchema,
+} from './company.schemas.js';
 
 export const companyRouter = Router();
 
@@ -47,4 +58,13 @@ companyRouter.delete(
   requireWritableSubscription,
   validate({ params: branchParams }),
   archiveBranch,
+);
+
+companyRouter.put(
+  '/branches/:id/staff',
+  ...owner,
+  requirePermission('staff.manage'),
+  requireWritableSubscription,
+  validate({ params: branchParams, body: branchStaffBody }),
+  assignStaff,
 );

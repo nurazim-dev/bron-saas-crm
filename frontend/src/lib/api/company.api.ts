@@ -61,6 +61,7 @@ export interface BranchDetails {
   timezone: string;
 }
 export interface Branch extends BranchDetails {
+  staff: { userId: string }[];
   id: string;
   isPrimary: boolean;
 }
@@ -76,4 +77,8 @@ export async function saveBranch(input: BranchDetails, id?: string) {
 }
 export async function archiveBranch(id: string) {
   await apiClient.delete(branchPath + '/' + id);
+}
+
+export async function assignBranchStaff(branchId: string, userId: string, assigned: boolean) {
+  await apiClient.put(branchPath + '/' + branchId + '/staff', { userId, assigned });
 }

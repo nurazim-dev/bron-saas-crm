@@ -209,6 +209,7 @@ model Identity {
 
 /// A User row is a company membership (BusinessMember): companyId + role + staff profile.
 model User {
+  branchAssignments BranchStaff[]
   identityId String? @db.Uuid
   identity   Identity? @relation(fields: [identityId], references: [id], onDelete: Restrict)
   emailVerifiedAt DateTime? @db.Timestamptz(3)
@@ -752,6 +753,7 @@ model AuthSession {
 }
 
 model Branch {
+  staff BranchStaff[]
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId  String    @db.Uuid
   name       String
@@ -763,4 +765,15 @@ model Branch {
   company    Company   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, id])
+}
+
+model BranchStaff {
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  userId    String @db.Uuid
+  branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  user      User   @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, branchId, userId])
+  @@index([companyId, userId])
 }

@@ -19,7 +19,26 @@ test('Owner manages additional locations on mobile', async ({ page }) => {
   await panel.getByLabel('Адрес филиала').fill('Бишкек, пр. Чуй, 20');
   await click('Сохранить филиал');
   await expect(panel.getByText('Южный')).toBeVisible();
+  await click('Сотрудники · 0');
+  await page.route(
+    '**/company/branches/*/staff',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: 'Временно недоступно' } },
+      }),
+    { times: 1 },
+  );
+  await panel.getByRole('checkbox', { name: 'Владелец' }).click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel.getByRole('checkbox', { name: 'Владелец' })).not.toBeChecked();
+  await panel.getByRole('checkbox', { name: 'Владелец' }).check();
+  await expect(panel.getByRole('button', { name: 'Сотрудники · 1' })).toBeVisible();
   await page.reload();
+  await click('Сотрудники · 1');
+  await expect(panel.getByRole('checkbox', { name: 'Владелец' })).toBeChecked();
+  await panel.getByRole('checkbox', { name: 'Владелец' }).uncheck();
+  await expect(panel.getByRole('button', { name: 'Сотрудники · 0' })).toBeVisible();
   await click('Изменить');
   await panel.getByLabel('Название филиала').fill('Юго-запад');
   await click('Сохранить филиал');

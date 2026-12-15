@@ -1,5 +1,8 @@
+import * as auditModule from '../../src/lib/audit.js';
+import { deleteStaffForCompany } from '../../src/modules/staff/staff.service.js';
+import { createCompanyFactory, createUserFactory } from '../helpers/factories.js';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/lib/prisma.js';
 import { registerOwnerAndCompany } from '../../src/modules/auth/auth.service.js';
@@ -57,4 +60,62 @@ it('syncs primary branches, isolates and audits additional addresses', async () 
   expect(
     await prisma.auditLog.count({ where: { companyId: a.company.id, entityId: row.id } }),
   ).toBe(3);
+});
+
+it('scopes assignments to active branch and staff, with idempotent retries', async () => {
+  await truncateAllTables();
+  const register = (email: string) =>
+    registerOwnerAndCompany({
+      email,
+      ownerName: 'Owner',
+      companyName: 'Salon',
+      businessType: 'BEAUTY_SALON',
+      password: 'BranchPassword123!',
+      termsAccepted: true,
+    });
+  const a = await register('owner@example.test'),
+    b = await register('other@example.test');
+  const app = request(createApp()),
+    companyId = a.company.id;
+  const branch = await prisma.branch.create({
+    data: { companyId, name: 'West', timezone: 'Asia/Bishkek' },
+  });
+  const url = '/api/v1/company/branches/' + branch.id;
+  const auth = { Authorization: 'Bearer ' + a.accessToken };
+  const send = (userId: string, assigned: boolean) =>
+    app
+      .put(url + '/staff')
+      .set(auth)
+      .send({ userId, assigned });
+  await send(b.user.id, true).expect(404);
+  await expect(
+    prisma.branchStaff.create({ data: { companyId, branchId: branch.id, userId: b.user.id } }),
+  ).rejects.toMatchObject({ code: 'P2003' });
+  await Promise.all([send(a.user.id, true).expect(204), send(a.user.id, true).expect(204)]);
+  expect(await prisma.auditLog.count({ where: { companyId, entityId: branch.id } })).toBe(1);
+  await send(a.user.id, false).expect(204);
+  expect(await prisma.branchStaff.count({ where: { companyId, branchId: branch.id } })).toBe(0);
+  await app.delete(url).set(auth).expect(204);
+  await send(a.user.id, true).expect(404);
+});
+
+it('rolls branch membership back with staff deletion when auditing fails', async () => {
+  await truncateAllTables();
+  const company = await createCompanyFactory({});
+  const companyId = company.id;
+  const member = await createUserFactory(companyId, { role: 'MASTER' });
+  const branch = await prisma.branch.create({
+    data: { companyId, name: 'West', timezone: 'Asia/Bishkek' },
+  });
+  const link = { companyId, branchId: branch.id, userId: member.id };
+  await prisma.branchStaff.create({ data: link });
+  const audit = vi.spyOn(auditModule, 'audit').mockRejectedValueOnce(new Error('Audit offline'));
+  try {
+    await expect(deleteStaffForCompany(companyId, member.id)).rejects.toThrow('Audit offline');
+  } finally {
+    audit.mockRestore();
+  }
+  expect(await prisma.branchStaff.count({ where: link })).toBe(1);
+  await deleteStaffForCompany(companyId, member.id);
+  expect(await prisma.branchStaff.count({ where: link })).toBe(0);
 });

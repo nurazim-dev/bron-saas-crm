@@ -1,11 +1,14 @@
 'use client';
 import { useState, useEffect, type FormEvent } from 'react';
+import { BranchAssignments } from './branch-assignments';
+import { listStaff } from '@/lib/api/staff.api';
 import { MapPin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  assignBranchStaff,
   archiveBranch,
   loadBranches,
   saveBranch,
@@ -135,6 +138,30 @@ export function BranchSettings({ company }: { company: BranchDetails }) {
                     )}
                   </div>
                 )
+              )}
+              {!row.isPrimary && !editing && (
+                <BranchAssignments
+                  title="Сотрудники"
+                  selected={row.staff.map((s) => s.userId)}
+                  load={listStaff}
+                  disabled={!!confirm}
+                  assign={async (userId, checked) => {
+                    await assignBranchStaff(row.id, userId, checked);
+                    setItems(
+                      (rows) =>
+                        rows?.map((item) =>
+                          item.id !== row.id
+                            ? item
+                            : {
+                                ...item,
+                                staff: checked
+                                  ? [...item.staff, { userId }]
+                                  : item.staff.filter((s) => s.userId !== userId),
+                              },
+                        ) ?? [],
+                    );
+                  }}
+                />
               )}
             </div>
           );
