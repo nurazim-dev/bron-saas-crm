@@ -195,7 +195,7 @@ flowchart LR
 - **Криптография и токены:** высокоэнтропийные одноразовые токены сброса пароля, приглашений, manage-ссылок и Telegram-кодов (хеширование `SHA-256` в БД, никогда не попадают в логи), шифрование секретов `AES-256-GCM` с проверкой 16-байтового тега аутентификации.
 - **Периметр и данные:** строгая проверка `Origin` для cookie-эндпоинтов, заголовки безопасности (`CSP`, `X-Content-Type-Options`, `frame-ancestors`), фильтрация null-байтов/управляющих символов, защита CSV-экспорта от formula injection, полная очистка PII во всех таблицах при анонимизации клиента.
 - **Автоматический контроль качества (`npm run gate:full`):**
-  - `51` файл / `224` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
+  - `52` файла / `233` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
   - `4` файла / `17` атакующих и регрессионных тестов безопасности (`npm run test:security`)
   - `28` E2E-сценариев в Playwright Chromium
   - TypeScript `strict: true` + `noUncheckedIndexedAccess`, ESLint (`--max-warnings 0`), Prettier
@@ -213,21 +213,29 @@ flowchart LR
 
 ```bash
 # 1. Установка зависимостей всех workspace-пакетов
-npm install
+npm ci
 
 # 2. Создание локальных .env из шаблонов
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
+npm run setup:local
+npx prisma generate --config backend/prisma.config.ts
 
 # 3. Запуск PostgreSQL 17 (:5432) и Mailpit (:1025 / UI :8025)
 npm run db:up
 
-# 4. Применение всех 27 миграций и загрузка демо-данных (только dev!)
-npm run db:reset
+# 4. Миграции и демо-данные только для новой пустой базы разработки
+npx prisma migrate deploy --config backend/prisma.config.ts
+npm run db:seed
 
 # 5. Запуск Backend (:4000) и Frontend (:3000)
 npm run dev
 ```
+
+> [!WARNING]
+> setup:local сохраняет существующие .env и создаёт отсутствующие файлы с независимыми ключами.
+> Тесты очищают таблицы локальной zapis_test. gate:full пересоздаёт её схему public.
+> Снимите переопределение DATABASE_URL в терминале, чтобы использовать backend/.env.test.
+> Для существующей базы пропустите шаг 4 и сделайте резервную копию перед миграциями.
+> db:reset удаляет схему public выбранной локальной базы.
 
 > [!TIP]
 > Для проверки асинхронной отправки уведомлений (Email в Mailpit и Telegram Bot polling/outbox) запустите во втором терминале: `npm run worker`.
@@ -278,7 +286,7 @@ npm run dev
 | `npm run gate` / `npm run gate:full` | Единый quality-gate (lint, typecheck, test, build, guard, + E2E для `full`) |
 | `npm run guard` | Статическая проверка отсутствия `any`, `console.log`, секретов и baseline тестов |
 | `npm run db:up` / `npm run db:down` | Запуск / остановка локальных контейнеров PostgreSQL и Mailpit |
-| `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Миграции, seed и безопасный локальный сброс БД разработки |
+| `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Миграции, seed и полный локальный сброс БД разработки |
 | `npm run admin:create` / `admin:reset-password` / `admin:reset-2fa` | CLI-утилиты управления учётными записями `PlatformAdmin` |
 
 </details>

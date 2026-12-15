@@ -1,3 +1,5 @@
+import { requireTestDatabase } from './test-database.mjs';
+import { parseEnv } from 'node:util';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -119,8 +121,7 @@ async function portsFree() {
 }
 
 async function catalog() {
-  // Run in a child so loading backend/.env cannot affect subsequent gate steps.
-  process.loadEnvFile(path.join(root, 'backend/.env'));
+  requireTestDatabase(process.env.DATABASE_URL);
   const { default: pg } = await import('pg');
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
   try {
@@ -180,6 +181,10 @@ async function boot() {
 }
 
 async function main() {
+  const testFile = path.join(root, 'backend/.env.test');
+  env.DATABASE_URL = requireTestDatabase(
+    env.DATABASE_URL ?? parseEnv(readFileSync(testFile, 'utf8')).DATABASE_URL,
+  );
   for (const name of ['typecheck', 'lint', 'test', 'build', 'guard']) {
     const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
     if (name === 'guard' && !scripts.guard) continue;
