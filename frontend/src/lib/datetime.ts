@@ -125,7 +125,7 @@ export function getCurrentMinutesInTz(timezone = 'Asia/Bishkek'): number {
   return dt.hour * 60 + dt.minute;
 }
 
-export type CalendarView = 'day' | 'week' | 'month';
+export type CalendarView = 'day' | 'week' | 'month' | 'agenda';
 
 export function getCalendarPeriod(localDate: string, view: CalendarView, timezone: string) {
   const selected = DateTime.fromISO(localDate, { zone: timezone }).startOf('day');
@@ -138,7 +138,7 @@ export function getCalendarPeriod(localDate: string, view: CalendarView, timezon
   const end =
     view === 'month'
       ? selected.endOf('month').endOf('week').startOf('day').plus({ days: 1 })
-      : start.plus({ days: view === 'week' ? 7 : 1 });
+      : start.plus({ days: view === 'week' || view === 'agenda' ? 7 : 1 });
   const dates: string[] = [];
   for (let day = start; day < end; day = day.plus({ days: 1 }))
     dates.push(day.toFormat('yyyy-MM-dd'));
@@ -149,7 +149,7 @@ export function getCalendarPeriod(localDate: string, view: CalendarView, timezon
     label:
       view === 'month'
         ? selected.setLocale('ru').toFormat('LLLL yyyy')
-        : view === 'week'
+        : view === 'week' || view === 'agenda'
           ? `${start.setLocale('ru').toFormat('d MMM')} – ${end.minus({ days: 1 }).setLocale('ru').toFormat('d MMM yyyy')}`
           : formatLocalDateRussian(localDate, timezone),
   };
@@ -164,7 +164,9 @@ export function shiftCalendarDate(
   const date = DateTime.fromISO(localDate, { zone: timezone });
   return date
     .plus(
-      view === 'month' ? { months: direction } : { days: direction * (view === 'week' ? 7 : 1) },
+      view === 'month'
+        ? { months: direction }
+        : { days: direction * (view === 'week' || view === 'agenda' ? 7 : 1) },
     )
     .toFormat('yyyy-MM-dd');
 }
