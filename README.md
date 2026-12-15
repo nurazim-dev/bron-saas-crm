@@ -197,7 +197,7 @@ flowchart LR
 - **Автоматический контроль качества (`npm run gate:full`):**
   - `52` файла / `239` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
   - `4` файла / `17` атакующих и регрессионных тестов безопасности (`npm run test:security`)
-  - `28` E2E-сценариев в Playwright Chromium
+  - `29` E2E-сценариев в Playwright Chromium
   - TypeScript `strict: true` + `noUncheckedIndexedAccess`, ESLint (`--max-warnings 0`), Prettier
 
 ---

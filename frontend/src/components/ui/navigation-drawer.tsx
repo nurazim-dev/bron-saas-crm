@@ -16,7 +16,7 @@ export function NavigationDrawer({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" />
+        <Dialog.Overlay className="fixed inset-0 z-[var(--layer-modal)] bg-black/40 backdrop-blur-sm" />
         <Dialog.Content
           aria-describedby={undefined}
           onOpenAutoFocus={() => {
@@ -27,7 +27,7 @@ export function NavigationDrawer({
             event.preventDefault();
             previousFocus.current?.focus();
           }}
-          className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-sidebar shadow-xl data-[state=open]:animate-in data-[state=open]:slide-in-from-left duration-200"
+          className="fixed inset-y-0 left-0 z-[var(--layer-modal)] flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-sidebar shadow-xl data-[state=open]:animate-in data-[state=open]:slide-in-from-left duration-[var(--motion-panel)]"
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           {children}

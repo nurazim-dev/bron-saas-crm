@@ -76,6 +76,13 @@ test('CRM Phase 3: tags, CSV import preview/execute, client merge preserving his
   await page.goto('/dashboard/clients');
   await expect(page.getByText('Айбек Основной', { exact: true })).toBeVisible();
 
+  const search = page.getByRole('searchbox', { name: 'Поиск по имени или телефону' });
+  await search.fill('НесуществующийКлиент');
+  await expect(page.getByText('Клиенты не найдены', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Сбросить фильтры' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('Айбек Основной', { exact: true })).toBeVisible();
+
   // Check desktop overflow & capture screenshot
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,

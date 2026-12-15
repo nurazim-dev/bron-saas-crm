@@ -1,15 +1,6 @@
 'use client';
 
-import {
-  AlertCircle,
-  Ban,
-  Download,
-  FileSpreadsheet,
-  GitMerge,
-  Search,
-  Tag,
-  Users,
-} from 'lucide-react';
+import { Ban, Download, FileSpreadsheet, GitMerge, Tag, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -19,7 +10,7 @@ import { ClientTagsManager } from '@/components/clients/client-tags-manager';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { SearchField, Select, ListState, Pagination } from '@/components/ui/list-controls';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getApiErrorMessage } from '@/lib/api/client';
 import {
@@ -193,6 +184,7 @@ export default function DashboardClientsPage() {
         {SEGMENT_CHIPS.map((chip) => (
           <Button
             key={chip.value}
+            aria-pressed={segment === chip.value}
             type="button"
             size="sm"
             variant={segment === chip.value ? 'default' : 'outline'}
@@ -208,27 +200,23 @@ export default function DashboardClientsPage() {
 
       <Card>
         <CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Поиск по имени или телефону"
-              className="pl-9"
-            />
-          </div>
+          <SearchField
+            label="Поиск по имени или телефону"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Поиск по имени или телефону"
+          />
 
-          <select
+          <Select
             aria-label="Фильтр по тегу"
             value={tagId}
             onChange={(e) => {
               setTagId(e.target.value);
               setPage(1);
             }}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">Все теги</option>
             {tags.map((tag) => (
@@ -236,46 +224,37 @@ export default function DashboardClientsPage() {
                 {tag.name}
               </option>
             ))}
-          </select>
+          </Select>
 
-          <select
+          <Select
             aria-label="Сортировка клиентов"
             value={sort}
             onChange={(e) => {
               setSort(e.target.value as ClientSortOption);
               setPage(1);
             }}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="lastVisit">Сначала недавние визиты</option>
             <option value="visits">По количеству визитов</option>
             <option value="totalSpent">По сумме визитов</option>
             <option value="noShows">По количеству неявок</option>
             <option value="name">По имени (А–Я)</option>
-          </select>
+          </Select>
 
-          <select
+          <Select
             aria-label="Фильтр по статусу"
             value={blocked}
             onChange={(e) => {
               setBlocked(e.target.value as '' | 'true' | 'false');
               setPage(1);
             }}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">Любой статус</option>
             <option value="false">Активные</option>
             <option value="true">Заблокированные</option>
-          </select>
+          </Select>
         </CardContent>
       </Card>
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {error}
-        </div>
-      )}
 
       <Card>
         <CardHeader>
@@ -285,16 +264,49 @@ export default function DashboardClientsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {error ? (
+            <ListState
+              title="Не удалось загрузить клиентов"
+              description={error}
+              error
+              action={
+                <Button variant="outline" onClick={triggerReload}>
+                  Повторить
+                </Button>
+              }
+            />
+          ) : isLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
             </div>
           ) : items.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">
-              Клиенты не найдены. Записи автоматически создают карточки клиентов.
-            </div>
+            search.trim() || blocked || tagId || segment !== 'ALL' ? (
+              <ListState
+                title="Клиенты не найдены"
+                description="Измените запрос или сбросьте фильтры."
+                action={
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setSearch('');
+                      setBlocked('');
+                      setSegment('ALL');
+                      setTagId('');
+                      setPage(1);
+                    }}
+                  >
+                    Сбросить фильтры
+                  </Button>
+                }
+              />
+            ) : (
+              <ListState
+                title="Пока нет клиентов"
+                description="Карточка клиента появится после первой записи."
+              />
+            )
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -371,31 +383,7 @@ export default function DashboardClientsPage() {
             </div>
           )}
 
-          {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">
-                Страница {page} из {totalPages}
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  Назад
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Вперёд
-                </Button>
-              </div>
-            </div>
-          )}
+          {!error && <Pagination page={page} total={totalPages} onChange={setPage} />}
         </CardContent>
       </Card>
 

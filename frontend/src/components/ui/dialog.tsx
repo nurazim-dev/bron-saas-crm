@@ -14,10 +14,10 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
   return (
     <Primitive.Root open={open} onOpenChange={onOpenChange}>
       <Primitive.Portal>
-        <Primitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in duration-200" />
+        <Primitive.Overlay className="fixed inset-0 z-[var(--layer-modal)] bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in duration-[var(--motion-panel)]" />
         <Primitive.Content
           aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl outline-none data-[state=open]:animate-in data-[state=open]:fade-in duration-200"
+          className="fixed left-1/2 top-1/2 z-[var(--layer-modal)] max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl outline-none data-[state=open]:animate-in data-[state=open]:fade-in duration-[var(--motion-panel)]"
         >
           {children}
         </Primitive.Content>

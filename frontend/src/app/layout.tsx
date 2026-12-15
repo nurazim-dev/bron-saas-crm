@@ -13,6 +13,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
   title: 'Zapis KG — Онлайн-запись и CRM для барбершопов и салонов красоты',
   description:
     'Система онлайн-записи и управления расписанием для барбершопов и салонов красоты в Кыргызстане.',
