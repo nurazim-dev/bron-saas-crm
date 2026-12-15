@@ -212,6 +212,17 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
     return masters.filter((m) => requiredIds.every((id) => m.serviceIds.includes(id)));
   }, [masters, selectedPackage, selectedService, selectedServices]);
 
+  const choices = eligibleMasters
+    .filter((m) => selectedSlot?.masterId === 'ANY' || selectedSlot?.masterId === m.id)
+    .map(getEffectiveSelection);
+  if (!choices.length) choices.push(getEffectiveSelection(null));
+  const costs = choices.map((choice) => Number(choice.price));
+  const lengths = choices.map((choice) => choice.durationMin);
+  const maxPrice = Math.max(...costs).toFixed(2);
+  const minPrice = Math.min(...costs).toFixed(2);
+  const maxDuration = Math.max(...lengths);
+  const minDuration = Math.min(...lengths);
+
   // Load slots when on Step 3
   useEffect(() => {
     if (step !== 3 || !selectedService || !selectedDate) {
@@ -373,6 +384,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
         clientPhone: normalizedPhone,
         clientNote: clientNote.trim().length > 0 ? clientNote.trim() : null,
         consentAccepted: true,
+        maxPrice,
         locale: lang === 'ky' ? ('KY' as const) : lang === 'en' ? ('EN' as const) : ('RU' as const),
         website: websiteHoneypot,
       };
@@ -396,6 +408,10 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
       setStep(5);
     } catch (err) {
       const code = getPublicErrorCode(err);
+      if (code === 'PRICE_CHANGED') {
+        setSubmitError(t.priceChanged);
+        return;
+      }
       if (code === 'SLOT_ALREADY_BOOKED' || code === 'SLOT_NOT_AVAILABLE') {
         const msg = t.slotTaken;
         toast.error(msg);
@@ -856,11 +872,15 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
         selectedService &&
         selectedSlot &&
         (() => {
-          const chosenMaster =
-            selectedSlot.masterId !== 'ANY'
-              ? (eligibleMasters.find((m) => m.id === selectedSlot.masterId) ?? null)
-              : null;
-          const effectiveSummary = getEffectiveSelection(chosenMaster);
+          const deadline = DateTime.fromISO(selectedSlot.startAt, { zone: 'utc' })
+            .minus({ hours: company.clientCancelMinHours })
+            .setZone(timezone);
+          const durationLabel =
+            (minDuration === maxDuration ? '' : minDuration + '–') + formatDurationMin(maxDuration);
+          const priceLabel =
+            minPrice === maxPrice
+              ? formatPriceKgs(maxPrice)
+              : formatPriceKgs(minPrice) + ' – ' + formatPriceKgs(maxPrice);
           return (
             <div className="phase-enter space-y-4">
               <div className="flex min-w-0 items-center justify-between gap-3">
@@ -887,7 +907,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t.manageService}:</span>
                     <span className="min-w-0 break-words text-right font-semibold">
-                      {selectedService.name} ({formatDurationMin(effectiveSummary.durationMin)})
+                      {selectedService.name} ({durationLabel})
                     </span>
                   </div>
                   <div className="flex justify-between gap-3">
@@ -902,9 +922,21 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
                   </div>
                   <div className="flex justify-between gap-3 border-t pt-1.5">
                     <span className="text-muted-foreground">{t.managePrice}:</span>
-                    <span className="text-base font-bold text-foreground">
-                      {formatPriceKgs(effectiveSummary.price)}
-                    </span>
+                    <span className="text-base font-bold text-foreground">{priceLabel}</span>
+                  </div>
+                  {(minPrice !== maxPrice || minDuration !== maxDuration) && (
+                    <p className="text-xs text-muted-foreground">{t.variableOffer}</p>
+                  )}
+                  <div className="space-y-1 border-t pt-2 text-sm">
+                    <p>
+                      {company.allowClientReschedule ? t.changeBy : t.cancelBy}{' '}
+                      <time className="font-semibold" dateTime={deadline.toISO() ?? undefined}>
+                        {formatLocalDate(deadline.toISO() ?? '', timezone)},{' '}
+                        {deadline.toFormat('HH:mm')}
+                      </time>{' '}
+                      · {timezone}
+                    </p>
+                    {!company.allowClientReschedule && <p>{t.noReschedule}</p>}
                   </div>
                 </CardContent>
               </Card>

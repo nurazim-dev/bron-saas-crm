@@ -22,7 +22,11 @@ export function MasterProfile({
   return (
     <>
       <Button variant="ghost" className="w-full" onClick={() => setOpen(true)}>
-        {ky ? 'Чебер жана иштери' : 'О мастере и его работах'}
+        {ky
+          ? 'Чебер жана иштери'
+          : lang === 'en'
+            ? 'About the specialist'
+            : 'О мастере и его работах'}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="space-y-5">
@@ -32,7 +36,12 @@ export function MasterProfile({
           {master.specialties && <p className="font-medium text-primary">{master.specialties}</p>}
           {master.experienceYears !== null && master.experienceYears !== undefined && (
             <p className="text-sm text-muted-foreground">
-              {ky ? 'Иш тажрыйбасы (жыл)' : 'Опыт работы (лет)'}: {master.experienceYears}
+              {ky
+                ? 'Иш тажрыйбасы (жыл)'
+                : lang === 'en'
+                  ? 'Years of experience'
+                  : 'Опыт работы (лет)'}
+              : {master.experienceYears}
             </p>
           )}
           {master.biography && (
@@ -43,46 +52,30 @@ export function MasterProfile({
           <div className="flex flex-wrap gap-2">
             {services
               .filter((s) => master.serviceIds.includes(s.id))
-              .map((s) => (
-                <span key={s.id} className="rounded-full bg-muted px-3 py-2 text-xs">
-                  {s.name} · {s.price} сом · {s.durationMin} {ky ? 'мүн' : 'мин'}
-                </span>
-              ))}
+              .map((s) => {
+                const offer = master.serviceOverrides?.find((o) => o.serviceId === s.id) ?? s;
+                return (
+                  <span key={s.id} className="rounded-full bg-muted px-3 py-2 text-xs">
+                    {s.name} · {offer.price} {lang === 'en' ? 'KGS' : 'сом'} · {offer.durationMin}{' '}
+                    {ky ? 'мүн' : lang === 'en' ? 'min' : 'мин'}
+                  </span>
+                );
+              })}
           </div>
-          <details className="rounded-xl border p-4 text-sm">
-            <summary className="min-h-7 cursor-pointer font-medium">
-              {ky ? 'Кабыл алуу графиги' : 'График приёма'}
-            </summary>
-            <div className="mt-3 space-y-2">
-              {[...(master.workingHours ?? [])]
-                .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
-                .map((day) => (
-                  <p key={day.dayOfWeek} className="flex flex-wrap justify-between gap-2">
-                    <span>
-                      {
-                        (ky
-                          ? ['Дш', 'Шш', 'Шр', 'Бш', 'Жм', 'Иш', 'Жк']
-                          : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'])[day.dayOfWeek - 1]
-                      }
-                    </span>
-                    <span>
-                      {day.startTime}–{day.endTime}
-                      {day.breakStart && day.breakEnd
-                        ? ` · ${ky ? 'тыныгуу' : 'перерыв'} ${day.breakStart}–${day.breakEnd}`
-                        : ''}
-                    </span>
-                  </p>
-                ))}
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              {ky
-                ? 'Бош убакытты кийинки кадамда көрүңүз.'
-                : 'Свободное время с учётом отпусков и записей — на следующем шаге.'}
-            </p>
-          </details>
+          <p className="text-sm text-muted-foreground">
+            {ky
+              ? 'Бош убакытты кийинки кадамда көрүңүз.'
+              : lang === 'en'
+                ? 'Available times are shown in the next step.'
+                : 'Свободное время показано на следующем шаге.'}
+          </p>
           {!media.length && (
             <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
-              {ky ? 'Портфолио азырынча кошула элек' : 'Мастер пока не добавил портфолио'}
+              {ky
+                ? 'Портфолио азырынча кошула элек'
+                : lang === 'en'
+                  ? 'No portfolio yet'
+                  : 'Мастер пока не добавил портфолио'}
             </p>
           )}
           <div className="space-y-4">
@@ -124,10 +117,14 @@ export function MasterProfile({
                 onSelect();
               }}
             >
-              {ky ? 'Бул чеберди тандоо' : 'Выбрать этого мастера'}
+              {ky
+                ? 'Бул чеберди тандоо'
+                : lang === 'en'
+                  ? 'Select specialist'
+                  : 'Выбрать этого мастера'}
             </Button>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              {ky ? 'Жабуу' : 'Закрыть'}
+              {ky ? 'Жабуу' : lang === 'en' ? 'Close' : 'Закрыть'}
             </Button>
           </div>
         </DialogContent>

@@ -153,6 +153,7 @@ test.describe('Zapis KG End-to-End Suite', () => {
     await clientPage.locator('#public-client-phone').fill('0555 777 888');
     await clientPage.locator('#public-client-note').fill('Комментарий из E2E');
     await clientPage.locator('#public-consent').check();
+    await expect(clientPage.getByText(/Отменить или перенести до/)).toBeVisible();
     // Lose the successful response after the API has committed the appointment.
     const endpoint = '**/public/companies/*/appointments';
     let committed = false;

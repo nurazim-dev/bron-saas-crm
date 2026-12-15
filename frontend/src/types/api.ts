@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'BOOKING_NOT_ALLOWED'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'PRICE_CHANGED'
   | 'SLOT_ALREADY_BOOKED'
   | 'HAS_UPCOMING_APPOINTMENTS'
   | 'INVALID_STATUS_TRANSITION'
@@ -340,6 +341,8 @@ export interface PublicCompanySummaryDto {
   timezone: string;
   currency: string;
   bookingEnabled: boolean;
+  clientCancelMinHours: number;
+  allowClientReschedule: boolean;
   maxAdvanceDays: number;
 }
 
@@ -378,13 +381,6 @@ export interface PublicMasterServiceOverrideDto {
 }
 
 export interface PublicMasterDto {
-  workingHours: {
-    dayOfWeek: number;
-    startTime: string;
-    endTime: string;
-    breakStart: string | null;
-    breakEnd: string | null;
-  }[];
   biography: string;
   specialties: string;
   experienceYears: number | null;

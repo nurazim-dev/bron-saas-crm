@@ -73,6 +73,8 @@ export interface PublicCompanySummaryDto {
   timezone: string;
   currency: string;
   bookingEnabled: boolean;
+  clientCancelMinHours: number;
+  allowClientReschedule: boolean;
   maxAdvanceDays: number;
 }
 
@@ -111,13 +113,6 @@ export interface PublicMasterServiceOverrideDto {
 }
 
 export interface PublicMasterDto {
-  workingHours: {
-    dayOfWeek: number;
-    startTime: string;
-    endTime: string;
-    breakStart: string | null;
-    breakEnd: string | null;
-  }[];
   id: string;
   name: string;
   serviceIds: string[];
@@ -325,6 +320,7 @@ export async function getPublicCompanyProfileBySlug(
         companyId: company.id,
         isActive: true,
         isBookable: true,
+        workingHours: { some: {} },
       },
       include: {
         portfolio: {
@@ -333,6 +329,7 @@ export async function getPublicCompanyProfileBySlug(
           orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
         },
         services: {
+          where: { service: { companyId: company.id } },
           include: {
             service: {
               select: {
@@ -343,15 +340,6 @@ export async function getPublicCompanyProfileBySlug(
                 deletedAt: true,
               },
             },
-          },
-        },
-        workingHours: {
-          select: {
-            dayOfWeek: true,
-            startTime: true,
-            endTime: true,
-            breakStart: true,
-            breakEnd: true,
           },
         },
       },
@@ -369,9 +357,6 @@ export async function getPublicCompanyProfileBySlug(
   // Only entities that are actually bookable: master has >= 1 active service and >= 1 working-hours row
   const bookableMasters: PublicMasterDto[] = [];
   for (const user of candidateUsers) {
-    if (user.workingHours.length === 0) {
-      continue;
-    }
     const assignedActiveLinks = user.services.filter(
       (ms) =>
         ms.service.deletedAt === null &&
@@ -397,7 +382,7 @@ export async function getPublicCompanyProfileBySlug(
       name: user.name,
       serviceIds: assignedActiveServiceIds,
       serviceOverrides,
-      workingHours: user.workingHours,
+
       biography: user.biography,
       specialties: user.specialties,
       experienceYears: user.experienceYears,
@@ -490,6 +475,8 @@ export async function getPublicCompanyProfileBySlug(
       timezone: company.timezone,
       currency: company.currency,
       bookingEnabled: company.publicBookingEnabled,
+      clientCancelMinHours: company.clientCancelMinHours,
+      allowClientReschedule: company.allowClientReschedule,
       maxAdvanceDays: company.maxAdvanceDays,
     },
     services: activeServices.map((s) => {
@@ -696,6 +683,9 @@ async function bookSingleMasterInTransaction(
         true,
       );
 
+      if (input.maxPrice !== undefined && service.price.greaterThan(input.maxPrice)) {
+        throw new AppError('PRICE_CHANGED', 409, 'Booking price has changed');
+      }
       const currentNow = clockNow();
 
       // 1. Validate schedule, grid, lead time, and max advance (422 SLOT_NOT_AVAILABLE on violation)

@@ -4,6 +4,11 @@ export type PublicLang = 'ru' | 'ky' | 'en';
 
 export const PUBLIC_DICT = {
   ru: {
+    cancelBy: 'Отменить до',
+    changeBy: 'Отменить или перенести до',
+    noReschedule: 'Онлайн-перенос недоступен.',
+    priceChanged: 'Цена изменилась. Обновите страницу и проверьте стоимость перед записью.',
+    variableOffer: 'Точная цена и длительность зависят от назначенного мастера.',
     additionalServices: 'Добавить услуги к визиту',
     selectionTotal: 'Итого',
     summary: 'Ваша запись',
@@ -99,6 +104,11 @@ export const PUBLIC_DICT = {
     masterOverrideLabel: 'Персональная ставка мастера',
   },
   ky: {
+    cancelBy: 'Жокко чыгаруунун акыркы мөөнөтү',
+    changeBy: 'Жокко чыгаруунун же жылдыруунун акыркы мөөнөтү',
+    noReschedule: 'Онлайн жылдыруу мүмкүн эмес.',
+    priceChanged: 'Баа өзгөрдү. Баракты жаңыртып, бааны текшериңиз.',
+    variableOffer: 'Так баа жана узактык тандалган чеберге жараша болот.',
     additionalServices: 'Кошумча кызматтар',
     selectionTotal: 'Жалпы',
     summary: 'Сиздин жазылуу',
@@ -194,6 +204,11 @@ export const PUBLIC_DICT = {
     masterOverrideLabel: 'Чебердин жеке баасы',
   },
   en: {
+    cancelBy: 'Cancel by',
+    changeBy: 'Cancel or reschedule by',
+    noReschedule: 'Online rescheduling is unavailable.',
+    priceChanged: 'The price changed. Refresh and review it before booking.',
+    variableOffer: 'The final price and duration depend on the assigned specialist.',
     additionalServices: 'Add services to appointment',
     selectionTotal: 'Total',
     summary: 'Your appointment',

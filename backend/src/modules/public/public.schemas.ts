@@ -102,6 +102,10 @@ export const createPublicAppointmentBodySchema = z
     clientName: clientNameSchema,
     clientPhone: clientPhoneSchema,
     clientNote: clientNoteSchema,
+    maxPrice: z
+      .string()
+      .regex(/^\d{1,8}(?:\.\d{1,2})?$/)
+      .optional(),
     consentAccepted: z.literal(true, {
       message: 'Consent to personal data processing is required',
     }),

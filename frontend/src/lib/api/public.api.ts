@@ -29,6 +29,7 @@ export interface CreatePublicAppointmentPayload {
   clientName: string;
   clientPhone: string;
   clientNote?: string | null;
+  maxPrice?: string;
   consentAccepted: boolean;
   locale?: 'RU' | 'KY' | 'EN';
   website?: string;
