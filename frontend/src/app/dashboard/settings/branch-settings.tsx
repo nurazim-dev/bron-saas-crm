@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, type FormEvent } from 'react';
+import { BranchPreview } from './branch-preview';
 import { BranchSchedule } from './branch-schedule';
 import { BranchAssignments } from './branch-assignments';
 import { listServices } from '@/lib/api/services.api';
@@ -209,6 +210,12 @@ export function BranchSettings({ company }: { company: BranchDetails }) {
                         ) ?? [],
                     )
                   }
+                />
+              )}
+              {!row.isPrimary && !editing && !confirm && (
+                <BranchPreview
+                  branch={row}
+                  key={JSON.stringify([row.scheduleVersion, row.timezone, row.staff, row.services])}
                 />
               )}
             </div>

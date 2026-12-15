@@ -16,6 +16,25 @@ test('Owner manages additional locations on mobile', async ({ page }) => {
     data: { name: 'Укладка', price: 500, durationMin: 30 },
   });
   expect(created.status()).toBe(201);
+  const { user, accessToken } = (await registration.json()).data;
+  const headers = { Authorization: 'Bearer ' + accessToken };
+  const path = '/api/v1/staff/' + user.id;
+  expect(
+    (
+      await page.request.put(path + '/services', {
+        headers,
+        data: { serviceIds: [(await created.json()).data.id] },
+      })
+    ).status(),
+  ).toBe(200);
+  expect(
+    (
+      await page.request.put(path + '/working-hours', {
+        headers,
+        data: { days: [{ dayOfWeek: 1, startTime: '10:00', endTime: '11:00' }] },
+      })
+    ).status(),
+  ).toBe(200);
   await page.goto('/dashboard/settings');
   const panel = page.locator('#branches');
   const click = (name: string) => panel.getByRole('button', { name, exact: true }).click();
@@ -44,14 +63,20 @@ test('Owner manages additional locations on mobile', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Услуги · 1' })).toBeVisible();
   await click('График · 0');
   await click('Добавить смену');
-  await panel.getByLabel('Выходной день').fill('2027-03-08');
+  await panel.getByLabel('Выходной день').fill('2099-03-08');
   await click('Сохранить график');
   await expect(panel.getByRole('button', { name: 'График · 1' })).toBeVisible();
   await page.reload();
   await click('График · 1');
   await expect(panel.getByLabel('Начало смены 1')).toHaveValue('09:00');
-  await expect(panel.getByRole('button', { name: 'Убрать выходной 2027-03-08' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Убрать выходной 2099-03-08' })).toBeVisible();
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await click('Проверить доступность');
+  const monday = new Date();
+  monday.setUTCDate(monday.getUTCDate() + 8 - monday.getUTCDay() + 7);
+  await panel.getByLabel('Дата визита').fill(monday.toISOString().slice(0, 10));
+  await click('Показать время');
+  await expect(panel.locator('time')).toHaveText(['10:00', '10:30']);
   await click('Услуги · 1');
   await expect(panel.getByRole('checkbox', { name: 'Укладка' })).toBeChecked();
   await click('Сотрудники · 1');

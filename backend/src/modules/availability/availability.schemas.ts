@@ -24,6 +24,7 @@ export const getAvailabilityQuerySchema = z
     serviceId: z.uuid({ message: 'serviceId must be a valid UUID' }).optional(),
     serviceIds: serviceIdsQuerySchema.optional(),
     packageId: z.uuid({ message: 'packageId must be a valid UUID' }).optional(),
+    branchId: z.uuid().optional(),
     masterId: z.uuid({ message: 'masterId must be a valid UUID' }),
     date: localDateQuerySchema,
   })

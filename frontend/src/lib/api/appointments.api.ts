@@ -101,6 +101,7 @@ export async function deleteAppointment(id: string): Promise<void> {
 }
 
 export async function getStaffAvailability(params: {
+  branchId?: string;
   masterId: string;
   serviceId?: string;
   serviceIds?: string[];
