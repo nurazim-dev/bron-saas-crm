@@ -70,6 +70,31 @@ describe('Multi-company Identity & Switching (Foundation)', () => {
     };
   }
 
+  it('issues one successor for two simultaneous company switches', async () => {
+    const owner = await registerCompany();
+    const switchOnce = () =>
+      request(app)
+        .post('/api/v1/auth/switch-company')
+        .set('Authorization', 'Bearer ' + owner.accessToken)
+        .send({ companyId: owner.company.id });
+    const responses = await Promise.all([switchOnce(), switchOnce()]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 401]);
+    expect(
+      await prisma.authSession.count({
+        where: { companyId: owner.company.id, userId: owner.user.id, revokedAt: null },
+      }),
+    ).toBe(1);
+  });
+  it('rejects a mismatched company on the session row in PostgreSQL', async () => {
+    const a = await registerCompany();
+    const b = await registerCompany('other@example.test', 'Beta');
+    await expect(
+      prisma.authSession.updateMany({
+        where: { companyId: a.company.id, userId: a.user.id },
+        data: { companyId: b.company.id },
+      }),
+    ).rejects.toMatchObject({ code: 'P2003' });
+  });
   it('allows owner to create a second company, preserves original User/relations, switches both ways, and persists active company across refresh', async () => {
     const browser = await registerCompany('multi@zapis.kg', 'Alpha Barbershop');
     const companyA = browser.company;

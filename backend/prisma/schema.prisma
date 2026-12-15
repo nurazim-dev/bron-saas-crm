@@ -745,7 +745,7 @@ model AuthSession {
   lastUsedAt DateTime @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)
   revokedAt DateTime? @db.Timestamptz(3)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([companyId, userId, revokedAt])
 }

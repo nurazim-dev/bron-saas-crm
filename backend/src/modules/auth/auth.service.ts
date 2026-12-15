@@ -580,6 +580,36 @@ export async function listUserMemberships(
   }));
 }
 
+async function consumeSession(
+  tx: TransactionClient,
+  member: Pick<User, 'id' | 'companyId' | 'identityId'>,
+  sid: string | undefined,
+  requiredRole?: Role,
+) {
+  const invalid = () => new AppError('UNAUTHENTICATED', 401, 'Invalid or revoked session');
+  if (!sid) throw invalid();
+  const current = clockNow();
+  const result = await tx.authSession.updateMany({
+    where: {
+      id: sid,
+      userId: member.id,
+      companyId: member.companyId,
+      revokedAt: null,
+      expiresAt: { gt: current },
+      user: {
+        identityId: member.identityId,
+        isActive: true,
+        deletedAt: null,
+        ...(requiredRole ? { role: requiredRole } : {}),
+        company: { deletedAt: null, suspendedAt: null },
+      },
+    },
+    data: { revokedAt: current },
+  });
+  if (result.count !== 1) throw invalid();
+  return current;
+}
+
 export async function switchActiveCompany(
   userId: string,
   currentCompanyId: string,
@@ -588,8 +618,6 @@ export async function switchActiveCompany(
   userAgent = '',
   auditContext?: AuditRequestContext,
 ): Promise<AuthSessionResult> {
-  const currentNow = clockNow();
-
   return prisma.$transaction(async (tx) => {
     const current = await tx.user.findFirst({
       where: { id: userId, companyId: currentCompanyId, isActive: true },
@@ -603,6 +631,7 @@ export async function switchActiveCompany(
     }
 
     await lockIdentity(tx, current.identityId);
+    await consumeSession(tx, current, currentSessionId);
 
     const target = await tx.user.findFirst({
       where: {
@@ -619,18 +648,6 @@ export async function switchActiveCompany(
 
     if (target.company.suspendedAt !== null) {
       throw new AppError('COMPANY_SUSPENDED', 403, 'Company account is suspended');
-    }
-
-    if (currentSessionId) {
-      await tx.authSession.updateMany({
-        where: {
-          id: currentSessionId,
-          userId: current.id,
-          companyId: current.companyId,
-          revokedAt: null,
-        },
-        data: { revokedAt: currentNow },
-      });
     }
 
     await tx.identity.update({
@@ -668,8 +685,6 @@ export async function createAdditionalCompany(
       ? normalizePhoneE164(input.phone, 'phone')
       : null;
 
-  const currentNow = clockNow();
-
   try {
     return await prisma.$transaction(async (tx) => {
       const current = await tx.user.findFirst({
@@ -686,6 +701,7 @@ export async function createAdditionalCompany(
       await assertOptionalPlanFeature(currentCompanyId, 'multiCompany');
 
       await lockIdentity(tx, current.identityId);
+      const currentNow = await consumeSession(tx, current, currentSessionId, Role.OWNER);
 
       const ownedCount = await tx.user.count({
         where: {
@@ -741,18 +757,6 @@ export async function createAdditionalCompany(
       });
 
       await createTrialSubscriptionForCompany(tx, createdCompany.id);
-
-      if (currentSessionId) {
-        await tx.authSession.updateMany({
-          where: {
-            id: currentSessionId,
-            userId: current.id,
-            companyId: current.companyId,
-            revokedAt: null,
-          },
-          data: { revokedAt: currentNow },
-        });
-      }
 
       await tx.identity.update({
         where: { id: current.identityId },
