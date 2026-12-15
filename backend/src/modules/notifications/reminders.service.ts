@@ -466,6 +466,7 @@ export function registerReminderOutboxHooks(): void {
                     companyId: company.id,
                     userId: owner.id,
                     kind: 'PLAN_REMINDER_CAP_REACHED',
+                    createdAt: currentNow,
                     title: 'Лимит авто-напоминаний исчерпан',
                     body: `Достигнут месячный лимит (${cap}) авто-напоминаний. Перейдите на более высокий тариф.`,
                   },

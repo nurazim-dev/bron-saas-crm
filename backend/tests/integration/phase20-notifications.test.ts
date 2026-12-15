@@ -586,6 +586,7 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
       where: { companyId: company.id, userId: owner.id, kind: 'PLAN_REMINDER_CAP_REACHED' },
     });
     expect(capNotif).toHaveLength(1);
+    expect(capNotif[0]?.createdAt.toISOString()).toBe('2026-11-21T08:05:00.000Z');
 
     // 4. Plan without featureAutoReminders -> 402 FEATURE_NOT_IN_PLAN
     await prisma.plan.updateMany({
