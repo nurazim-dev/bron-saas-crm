@@ -101,7 +101,7 @@ function AnalyticsContent() {
           getAnalyticsMasters(params),
           getAnalyticsHeatmap(params),
           getAnalyticsCrm(params),
-          getBusinessPaymentsSummary({ from: fromDate, to: toDate }),
+          masterId === 'ALL' ? getBusinessPaymentsSummary({ from: fromDate, to: toDate }) : null,
         ]);
         if (!cancelled) {
           setSummary(sumRes);
@@ -357,24 +357,26 @@ function AnalyticsContent() {
         <>
           {/* KPIs */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Подтверждённые поступления</CardDescription>
-                <CardTitle data-testid="analytics-confirmed-revenue" className="text-2xl">
-                  {formatPriceKgs(paymentsSummary?.netConfirmedRevenue ?? '0.00')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1 text-xs text-muted-foreground">
-                <p>
-                  Оплаты: {formatPriceKgs(paymentsSummary?.confirmedPayments ?? '0.00')} • Возвраты:{' '}
-                  {formatPriceKgs(paymentsSummary?.confirmedRefunds ?? '0.00')}
-                </p>
-                <p className="text-[11px]">
-                  Ожидают проверки: {formatPriceKgs(paymentsSummary?.pendingAmount ?? '0.00')} (
-                  {paymentsSummary?.pendingCount ?? 0})
-                </p>
-              </CardContent>
-            </Card>
+            {masterId === 'ALL' && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Подтверждённые поступления</CardDescription>
+                  <CardTitle data-testid="analytics-confirmed-revenue" className="text-2xl">
+                    {formatPriceKgs(paymentsSummary?.netConfirmedRevenue ?? '0.00')}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1 text-xs text-muted-foreground">
+                  <p>
+                    Оплаты: {formatPriceKgs(paymentsSummary?.confirmedPayments ?? '0.00')} •
+                    Возвраты: {formatPriceKgs(paymentsSummary?.confirmedRefunds ?? '0.00')}
+                  </p>
+                  <p className="text-[11px]">
+                    Ожидают проверки: {formatPriceKgs(paymentsSummary?.pendingAmount ?? '0.00')} (
+                    {paymentsSummary?.pendingCount ?? 0})
+                  </p>
+                </CardContent>
+              </Card>
+            )}
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Оценка по завершённым визитам</CardDescription>
@@ -418,7 +420,7 @@ function AnalyticsContent() {
           {/* Revenue Chart */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Динамика выручки</CardTitle>
+              <CardTitle className="text-base">Стоимость завершённых визитов</CardTitle>
               <CardDescription>По дням в часовом поясе компании ({timezone})</CardDescription>
             </CardHeader>
             <CardContent className="h-72">
@@ -435,7 +437,7 @@ function AnalyticsContent() {
                     <Tooltip />
                     <Bar
                       dataKey="revenue"
-                      name="Выручка (сом)"
+                      name="Завершённые визиты (сом)"
                       fill="currentColor"
                       className="fill-primary"
                       radius={[4, 4, 0, 0]}

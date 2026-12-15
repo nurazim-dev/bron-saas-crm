@@ -190,6 +190,7 @@ model Company {
   subscription         Subscription?
   subscriptionPayments SubscriptionPayment[]
   businessPayments     BusinessPayment[]
+  expenses             Expense[]
   paymentProofs        PaymentProof[]
   impersonationCodes   ImpersonationCode[]
 }
@@ -808,4 +809,18 @@ model BranchHours {
   branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
 
   @@id([companyId, branchId, dayOfWeek, startMin])
+}
+
+model Expense {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @db.Uuid
+  amount     Decimal   @db.Decimal(10, 2)
+  category   String    @db.VarChar(80)
+  spentOn    DateTime  @db.Date
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  voidedAt   DateTime? @db.Timestamptz(3)
+  voidReason String?   @db.VarChar(300)
+  company    Company   @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, spentOn])
 }

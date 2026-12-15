@@ -8,6 +8,9 @@ import { createRateLimiter } from '../../middleware/rate-limit.js';
 import { requirePermission } from '../../middleware/require-role.js';
 import { validate } from '../../middleware/validate.js';
 import {
+  expensesController,
+  recordExpenseController,
+  voidExpenseController,
   confirmBusinessPaymentController,
   createBusinessPaymentController,
   getBusinessPaymentsSummaryController,
@@ -17,6 +20,8 @@ import {
   uploadBusinessPaymentProofController,
 } from './payments.controller.js';
 import {
+  expenseListSchema,
+  expenseSchema,
   businessPaymentsSummaryQuerySchema,
   createBusinessPaymentSchema,
   listBusinessPaymentsQuerySchema,
@@ -29,6 +34,23 @@ export const paymentsRouter = Router();
 
 paymentsRouter.use(authenticate, requirePermission('finance.read'));
 
+paymentsRouter.get('/expenses', validate({ query: expenseListSchema }), expensesController);
+paymentsRouter.post(
+  '/expenses',
+  requirePermission('finance.manage'),
+  requireWritableSubscription,
+  requireFeatureIfSubscribed('manualPayments'),
+  validate({ body: expenseSchema }),
+  recordExpenseController,
+);
+paymentsRouter.post(
+  '/expenses/:id/void',
+  requirePermission('finance.manage'),
+  requireWritableSubscription,
+  requireFeatureIfSubscribed('manualPayments'),
+  validate({ params: paymentIdParamsSchema, body: rejectBusinessPaymentSchema }),
+  voidExpenseController,
+);
 paymentsRouter.get(
   '/',
   validate({ query: listBusinessPaymentsQuerySchema }),

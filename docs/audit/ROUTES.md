@@ -1,6 +1,6 @@
 # Маршруты API
 
-Сгенерировано scripts/route-inventory.mjs. Операций — 173. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
+Сгенерировано scripts/route-inventory.mjs. Операций — 176. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
 
 | Операция | Сессия | Права | Валидация | Подписка | Файл |
 | --- | --- | --- | --- | --- | --- |
@@ -65,6 +65,7 @@
 | `GET /api/v1/onboarding/presets` | staff | organization.manage | — | — | onboarding/onboarding.routes.ts |
 | `GET /api/v1/payments` | staff | finance.read | ✓ | — | payments/payments.routes.ts |
 | `GET /api/v1/payments/:id/proofs/:proofId` | staff | finance.read | ✓ | — | payments/payments.routes.ts |
+| `GET /api/v1/payments/expenses` | staff | finance.read | ✓ | — | payments/payments.routes.ts |
 | `GET /api/v1/payments/summary` | staff | finance.read | ✓ | — | payments/payments.routes.ts |
 | `GET /api/v1/public/companies/:slug` | — | — | ✓ | — | public/public.routes.ts |
 | `GET /api/v1/public/companies/:slug/availability` | — | — | ✓ | — | public/public.routes.ts |
@@ -156,6 +157,8 @@
 | `POST /api/v1/payments/:id/confirm` | staff | finance.read + finance.manage | ✓ | ✓ | payments/payments.routes.ts |
 | `POST /api/v1/payments/:id/proofs` | staff | finance.read + finance.manage | ✓ | ✓ | payments/payments.routes.ts |
 | `POST /api/v1/payments/:id/reject` | staff | finance.read + finance.manage | ✓ | ✓ | payments/payments.routes.ts |
+| `POST /api/v1/payments/expenses` | staff | finance.read + finance.manage | ✓ | ✓ | payments/payments.routes.ts |
+| `POST /api/v1/payments/expenses/:id/void` | staff | finance.read + finance.manage | ✓ | ✓ | payments/payments.routes.ts |
 | `POST /api/v1/public/companies/:slug/appointments` | — | — | ✓ | — | public/public.routes.ts |
 | `POST /api/v1/public/manage/:token/cancel` | — | — | ✓ | — | public/public.routes.ts |
 | `POST /api/v1/public/manage/:token/reschedule` | — | — | ✓ | — | public/public.routes.ts |

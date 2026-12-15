@@ -1,5 +1,6 @@
 'use client';
 
+import { ExpensePanel } from './expense-panel';
 import { AlertCircle, Check, FileText, Plus, Upload, Wallet, X } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -38,7 +39,7 @@ import { formatPriceKgs } from '@/lib/i18n/ru';
 import { useAuthStore } from '@/stores/auth.store';
 import type { PaymentMethod } from '@/types/api';
 
-type RangePreset = '7d' | '30d' | 'this_month';
+type RangePreset = 'today' | '7d' | '30d' | 'this_month';
 
 const METHOD_OPTIONS: Array<{ value: PaymentMethod; label: string }> = [
   { value: 'CASH', label: 'Наличные' },
@@ -102,7 +103,10 @@ function PaymentsContent() {
 
   function applyPreset(next: RangePreset) {
     setPreset(next);
-    if (next === '7d') {
+    if (next === 'today') {
+      setFromDate(today);
+      setToDate(today);
+    } else if (next === '7d') {
       setFromDate(addDaysToLocalDateInTz(today, -6, timezone));
       setToDate(today);
     } else if (next === '30d') {
@@ -262,6 +266,7 @@ function PaymentsContent() {
         <div className="flex flex-wrap gap-1.5">
           {(
             [
+              ['today', 'Сегодня'],
               ['7d', '7 дней'],
               ['30d', '30 дней'],
               ['this_month', 'Этот месяц'],
@@ -302,50 +307,76 @@ function PaymentsContent() {
       </div>
 
       {/* Summary KPIs */}
-      {summary && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Подтверждённые поступления (нетто)</CardDescription>
-              <CardTitle data-testid="net-confirmed-revenue" className="text-2xl">
-                {formatPriceKgs(summary.netConfirmedRevenue)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Поступления: {formatPriceKgs(summary.confirmedPayments)}
-            </CardContent>
-          </Card>
+      {summary && !error && summary.period.from === fromDate && summary.period.to === toDate && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Подтверждённые поступления (нетто)</CardDescription>
+                <CardTitle data-testid="net-confirmed-revenue" className="text-2xl">
+                  {formatPriceKgs(summary.netConfirmedRevenue)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Поступления: {formatPriceKgs(summary.confirmedPayments)}
+              </CardContent>
+            </Card>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Подтверждённые возвраты</CardDescription>
-              <CardTitle className="text-2xl">{formatPriceKgs(summary.confirmedRefunds)}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">Учтено в нетто</CardContent>
-          </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Подтверждённые возвраты</CardDescription>
+                <CardTitle className="text-2xl">
+                  {formatPriceKgs(summary.confirmedRefunds)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">Учтено в нетто</CardContent>
+            </Card>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Ожидают проверки</CardDescription>
-              <CardTitle className="text-2xl">{formatPriceKgs(summary.pendingAmount)}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Заявок: {summary.pendingCount} (не включены в выручку)
-            </CardContent>
-          </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Ожидают проверки</CardDescription>
+                <CardTitle className="text-2xl">{formatPriceKgs(summary.pendingAmount)}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Платежей и предоплат на проверке — {summary.pendingCount}
+              </CardContent>
+            </Card>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Оценка по завершённым визитам</CardDescription>
-              <CardTitle className="text-2xl">
-                {formatPriceKgs(summary.completedAppointmentsEstimate)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Справочно по прайсу записей
-            </CardContent>
-          </Card>
-        </div>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Оценка по завершённым визитам</CardDescription>
+                <CardTitle className="text-2xl">
+                  {formatPriceKgs(summary.completedAppointmentsEstimate)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Справочно по прайсу записей
+              </CardContent>
+            </Card>
+          </div>
+          <ExpensePanel
+            key={fromDate + toDate}
+            summary={summary}
+            today={today}
+            onChange={triggerReload}
+          />
+          {summary.byMethod.length > 0 && (
+            <details className="rounded-xl border bg-card p-4 text-sm">
+              <summary className="cursor-pointer font-medium">
+                Поступления за вычетом возвратов по способу оплаты
+              </summary>
+              {summary.byMethod.map((row) => (
+                <div key={row.method} className="mt-2 flex flex-wrap justify-between gap-2">
+                  <span>
+                    {METHOD_OPTIONS.find((option) => option.value === row.method)?.label ??
+                      row.method}
+                  </span>
+                  <strong>{formatPriceKgs(row.netAmount)}</strong>
+                </div>
+              ))}
+            </details>
+          )}
+        </>
       )}
 
       {error && (

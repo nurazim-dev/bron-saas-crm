@@ -1,3 +1,4 @@
+import { listExpenses, recordExpense, voidExpense } from './expenses.service.js';
 import { sendProofDownloadResponse, decodeProofFileNameHeader } from './payment-proof.http.js';
 import type { RequestHandler } from 'express';
 import { PaymentProofScope } from '../../generated/prisma/client.js';
@@ -10,6 +11,8 @@ import {
   getValidatedQuery,
 } from '../../middleware/validate.js';
 import type {
+  ExpenseList,
+  ExpenseInput,
   BusinessPaymentsSummaryQuery,
   CreateBusinessPaymentInput,
   ListBusinessPaymentsQuery,
@@ -93,4 +96,25 @@ export const readBusinessPaymentProofController: RequestHandler = async (req, re
     proofId,
   });
   sendProofDownloadResponse(res, file);
+};
+
+export const expensesController: RequestHandler = async (req, res) => {
+  res.json(await listExpenses(getAuthActor(req).companyId, getValidatedQuery<ExpenseList>(req)));
+};
+export const recordExpenseController: RequestHandler = async (req, res) => {
+  const data = await recordExpense(
+    getAuthActor(req),
+    getValidatedBody<ExpenseInput>(req),
+    extractAuditContext(req),
+  );
+  res.status(201).json({ data });
+};
+export const voidExpenseController: RequestHandler = async (req, res) => {
+  await voidExpense(
+    getAuthActor(req),
+    getValidatedParams<{ id: string }>(req).id,
+    getValidatedBody<RejectBusinessPaymentInput>(req).reason,
+    extractAuditContext(req),
+  );
+  res.status(204).end();
 };
