@@ -61,7 +61,13 @@ for (const file of readdirSync(root, { recursive: true })
           : '—';
     operations.set(key, [
       auth,
-      names.includes('requireRole') ? '✓' : '—',
+      [...middleware, ...handlers]
+        .flatMap(expand)
+        .filter(
+          (n) => ts.isCallExpression(n) && n.expression.getText(source) === 'requirePermission',
+        )
+        .map((n) => n.arguments[0].text)
+        .join(' + ') || (names.includes('requireRole') ? '✓' : '—'),
       names.includes('validate') ? '✓' : '—',
       names.includes('requireWritableSubscription') ? '✓' : '—',
       file,
@@ -77,9 +83,9 @@ const report = [
   '',
   'Сгенерировано scripts/route-inventory.mjs. Операций — ' +
     rows.length +
-    '. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.',
+    '. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.',
   '',
-  '| Операция | Сессия | Роль | Валидация | Подписка | Файл |',
+  '| Операция | Сессия | Права | Валидация | Подписка | Файл |',
   '| --- | --- | --- | --- | --- | --- |',
   ...rows,
   '',

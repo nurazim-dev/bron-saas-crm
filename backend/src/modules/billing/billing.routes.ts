@@ -1,8 +1,7 @@
 import { Router, raw } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { createRateLimiter } from '../../middleware/rate-limit.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { validate } from '../../middleware/validate.js';
 import {
   cancelPaymentClaimController,
@@ -23,7 +22,7 @@ import {
 
 export const billingRouter = Router();
 
-billingRouter.use(authenticate, requireRole(Role.OWNER));
+billingRouter.use(authenticate, requirePermission('billing.manage'));
 
 billingRouter.get('/', getBillingController);
 billingRouter.get('/plans', listBillingPlansController);

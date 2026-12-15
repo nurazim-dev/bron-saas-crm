@@ -4,7 +4,7 @@ import {
   requireFeatureIfSubscribed,
   requireWritableSubscription,
 } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { validate } from '../../middleware/validate.js';
 import {
   anonymizeClientController,
@@ -41,14 +41,14 @@ import {
 
 export const clientsRouter = Router();
 
-clientsRouter.use(authenticate);
+clientsRouter.use(authenticate, requirePermission('customer.read'));
 
 clientsRouter.get('/', validate({ query: listClientsQuerySchema }), listClientsController);
 
 clientsRouter.post(
   '/',
   requireWritableSubscription,
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ body: createClientSchema }),
   createClientController,
 );
@@ -60,7 +60,7 @@ clientsRouter.post(
   '/tags',
   requireWritableSubscription,
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ body: createClientTagSchema }),
   createClientTagController,
 );
@@ -69,7 +69,7 @@ clientsRouter.patch(
   '/tags/:tagId',
   requireWritableSubscription,
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ params: tagIdParamsSchema, body: updateClientTagSchema }),
   updateClientTagController,
 );
@@ -78,7 +78,7 @@ clientsRouter.delete(
   '/tags/:tagId',
   requireWritableSubscription,
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ params: tagIdParamsSchema }),
   deleteClientTagController,
 );
@@ -86,7 +86,7 @@ clientsRouter.delete(
 clientsRouter.post(
   '/merge/preview',
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ body: mergeClientsPreviewSchema }),
   previewClientMergeController,
 );
@@ -95,7 +95,7 @@ clientsRouter.post(
   '/merge',
   requireWritableSubscription,
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ body: mergeClientsExecuteSchema }),
   executeClientMergeController,
 );
@@ -103,7 +103,7 @@ clientsRouter.post(
 clientsRouter.post(
   '/import/preview',
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ body: importClientsPreviewSchema }),
   previewClientImportController,
 );
@@ -112,7 +112,7 @@ clientsRouter.post(
   '/import',
   requireWritableSubscription,
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ body: importClientsExecuteSchema }),
   executeClientImportController,
 );
@@ -126,7 +126,7 @@ clientsRouter.get(
 clientsRouter.patch(
   '/:id',
   requireWritableSubscription,
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ params: clientIdParamsSchema, body: updateClientSchema }),
   updateClientController,
 );
@@ -135,7 +135,7 @@ clientsRouter.put(
   '/:id/tags',
   requireWritableSubscription,
   requireFeatureIfSubscribed('crmAdvanced'),
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ params: clientIdParamsSchema, body: setClientTagsSchema }),
   setClientTagsController,
 );
@@ -143,7 +143,7 @@ clientsRouter.put(
 clientsRouter.post(
   '/:id/anonymize',
   requireWritableSubscription,
-  requireRole('OWNER'),
+  requirePermission('customer.update'),
   validate({ params: clientIdParamsSchema, body: anonymizeClientSchema }),
   anonymizeClientController,
 );

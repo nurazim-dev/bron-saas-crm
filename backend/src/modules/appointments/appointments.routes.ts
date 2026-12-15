@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { requireWritableSubscription } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { validate } from '../../middleware/validate.js';
 import {
   changeAppointmentStatusController,
@@ -28,6 +27,7 @@ export const appointmentsRouter = Router();
 appointmentsRouter.get(
   '/',
   authenticate,
+  requirePermission('booking.read'),
   validate({ query: listAppointmentsQuerySchema }),
   listAppointmentsController,
 );
@@ -35,6 +35,7 @@ appointmentsRouter.get(
 appointmentsRouter.post(
   '/',
   authenticate,
+  requirePermission('booking.create'),
   requireWritableSubscription,
   validate({ body: createAppointmentBodySchema }),
   createAppointmentController,
@@ -43,6 +44,7 @@ appointmentsRouter.post(
 appointmentsRouter.get(
   '/:id',
   authenticate,
+  requirePermission('booking.read'),
   validate({ params: appointmentIdParamsSchema }),
   getAppointmentController,
 );
@@ -50,6 +52,7 @@ appointmentsRouter.get(
 appointmentsRouter.patch(
   '/:id',
   authenticate,
+  requirePermission('booking.update'),
   requireWritableSubscription,
   validate({ params: appointmentIdParamsSchema, body: updateAppointmentBodySchema }),
   updateAppointmentController,
@@ -58,6 +61,7 @@ appointmentsRouter.patch(
 appointmentsRouter.post(
   '/:id/status',
   authenticate,
+  requirePermission('booking.status'),
   requireWritableSubscription,
   validate({ params: appointmentIdParamsSchema, body: updateAppointmentStatusBodySchema }),
   changeAppointmentStatusController,
@@ -66,6 +70,7 @@ appointmentsRouter.post(
 appointmentsRouter.post(
   '/:id/reminder-sent',
   authenticate,
+  requirePermission('booking.update'),
   requireWritableSubscription,
   validate({ params: appointmentIdParamsSchema }),
   markReminderSentController,
@@ -74,6 +79,7 @@ appointmentsRouter.post(
 appointmentsRouter.post(
   '/:id/prepayment',
   authenticate,
+  requirePermission('booking.prepayment'),
   requireWritableSubscription,
   validate({ params: appointmentIdParamsSchema, body: prepaymentActionBodySchema }),
   prepaymentActionController,
@@ -83,7 +89,7 @@ appointmentsRouter.delete(
   '/:id',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('booking.delete'),
   validate({ params: appointmentIdParamsSchema }),
   deleteAppointmentController,
 );
