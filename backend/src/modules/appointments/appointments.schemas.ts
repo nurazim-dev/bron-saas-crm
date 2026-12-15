@@ -1,3 +1,4 @@
+import { localDateQuerySchema } from '../availability/availability.schemas.js';
 import { serviceIdsSchema } from './service-selection.js';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
@@ -177,3 +178,6 @@ export const updateAppointmentStatusBodySchema = z
   .strict();
 
 export type UpdateAppointmentStatusBody = z.infer<typeof updateAppointmentStatusBodySchema>;
+
+export const overviewQuerySchema = z.object({ date: localDateQuerySchema.optional() }).strict();
+export type OverviewQuery = z.infer<typeof overviewQuerySchema>;

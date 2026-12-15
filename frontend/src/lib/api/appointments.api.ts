@@ -130,3 +130,24 @@ export async function listCalendarAppointments(
   }
   return [...new Map(rows.map((row) => [row.id, row])).values()];
 }
+
+export interface OverviewDto {
+  date: string;
+  today: string;
+  scheduled: number;
+  completed: number;
+  cancelled: number;
+  noShow: number;
+  noShowRate: number | null;
+  visitValue: string;
+  netPayments: string | null;
+  pending: number;
+  upcoming: AppointmentDto[];
+}
+
+export async function getOverview(date?: string) {
+  const res = await apiClient.get<ApiSuccessEnvelope<OverviewDto>>('/appointments/overview', {
+    params: { date },
+  });
+  return res.data.data;
+}

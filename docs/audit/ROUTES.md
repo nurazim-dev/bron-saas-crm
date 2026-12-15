@@ -1,6 +1,6 @@
 # Маршруты API
 
-Сгенерировано scripts/route-inventory.mjs. Операций — 172. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
+Сгенерировано scripts/route-inventory.mjs. Операций — 173. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
 
 | Операция | Сессия | Права | Валидация | Подписка | Файл |
 | --- | --- | --- | --- | --- | --- |
@@ -38,6 +38,7 @@
 | `GET /api/v1/analytics/timeseries` | staff | reports.read | ✓ | — | analytics/analytics.routes.ts |
 | `GET /api/v1/appointments` | staff | booking.read | ✓ | — | appointments/appointments.routes.ts |
 | `GET /api/v1/appointments/:id` | staff | booking.read | ✓ | — | appointments/appointments.routes.ts |
+| `GET /api/v1/appointments/overview` | staff | booking.read | ✓ | — | appointments/appointments.routes.ts |
 | `GET /api/v1/auth/companies` | staff | — | — | — | auth/auth.routes.ts |
 | `GET /api/v1/auth/me` | staff | — | — | — | auth/auth.routes.ts |
 | `GET /api/v1/auth/reset-password/validate` | — | — | ✓ | — | auth/auth.routes.ts |

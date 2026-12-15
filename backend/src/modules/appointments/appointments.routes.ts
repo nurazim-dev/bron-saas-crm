@@ -7,6 +7,7 @@ import {
   changeAppointmentStatusController,
   createAppointmentController,
   deleteAppointmentController,
+  overviewController,
   getAppointmentController,
   listAppointmentsController,
   markReminderSentController,
@@ -14,6 +15,7 @@ import {
   updateAppointmentController,
 } from './appointments.controller.js';
 import {
+  overviewQuerySchema,
   appointmentIdParamsSchema,
   createAppointmentBodySchema,
   listAppointmentsQuerySchema,
@@ -41,6 +43,13 @@ appointmentsRouter.post(
   createAppointmentController,
 );
 
+appointmentsRouter.get(
+  '/overview',
+  authenticate,
+  requirePermission('booking.read'),
+  validate({ query: overviewQuerySchema }),
+  overviewController,
+);
 appointmentsRouter.get(
   '/:id',
   authenticate,
