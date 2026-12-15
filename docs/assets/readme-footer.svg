@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 100" width="1200" height="100" role="img" aria-label="Zapis.kg — Создано для барбершопов и салонов красоты Кыргызстана">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 100" width="1200" height="100" role="img" aria-label="Zapis KG — Создано для барбершопов и салонов красоты Кыргызстана">
   <defs>
     <linearGradient id="footerBg" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#090F1C"/>
@@ -41,7 +41,7 @@
     <path class="wave-1" d="M -120 62 C 120 26, 360 90, 600 56 C 840 22, 1080 84, 1360 48 L 1360 110 L -120 110 Z" fill="url(#waveEmerald)"/>
     <path class="wave-2" d="M -140 72 C 140 94, 380 34, 660 66 C 940 96, 1140 42, 1400 66 L 1400 110 L -140 110 Z" fill="url(#waveCyan)"/>
 
-    <text x="600" y="47" text-anchor="middle" class="font-sans" fill="#F8FAFC" font-size="16" font-weight="700" letter-spacing="0.2">Zapis.kg — Создано для барбершопов и салонов красоты Кыргызстана</text>
+    <text x="600" y="47" text-anchor="middle" class="font-sans" fill="#F8FAFC" font-size="16" font-weight="700" letter-spacing="0.2">Zapis KG — Создано для барбершопов и салонов красоты Кыргызстана</text>
     <text x="600" y="70" text-anchor="middle" class="font-sans" fill="#94A3B8" font-size="12" font-weight="500">Multi-Tenant SaaS · PostgreSQL GiST Lock · Smart Telegram Bot · OWASP Top 10:2025 Verified</text>
   </g>
 

@@ -145,7 +145,7 @@ describe('Phase 6 Business Features: EN locale, notifications, public profile, c
     expect(decodeURIComponent(waReminder)).toContain('Manage appointment:');
 
     const sysTpl = renderNotificationTemplate('SYSTEM_TEST', Locale.EN, {});
-    expect(sysTpl.subject).toContain('Zapis.kg test notification');
+    expect(sysTpl.subject).toContain('Zapis KG test notification');
 
     const pwdTpl = renderNotificationTemplate('PASSWORD_RESET', Locale.EN, {
       userName: 'John',

@@ -1,4 +1,5 @@
 'use client';
+import { BrandLogo } from '@/components/layout/brand-logo';
 import { NavigationDrawer } from '@/components/ui/navigation-drawer';
 
 import {
@@ -15,7 +16,6 @@ import {
   Megaphone,
   Menu,
   Moon,
-  Scissors,
   Settings,
   Sun,
   User,
@@ -225,10 +225,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             href={user?.role === 'OWNER' ? '/dashboard' : '/dashboard/schedule'}
             className="flex items-center gap-2.5 font-semibold"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Scissors className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="text-lg font-bold tracking-tight">{ru.brand.name}</span>
+            <BrandLogo />
           </Link>
         </div>
 
@@ -276,7 +273,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         title="Меню кабинета"
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b px-4">
-          <span className="text-lg font-bold">{ru.brand.name}</span>
+          <BrandLogo />
           <Button
             variant="ghost"
             size="icon"

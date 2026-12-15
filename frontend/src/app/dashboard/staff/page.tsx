@@ -975,7 +975,7 @@ function StaffManagerContent() {
                             >
                               <a
                                 href={`https://wa.me/?text=${encodeURIComponent(
-                                  `Ссылка для сброса пароля Zapis.kg (действует 60 минут): ${generatedResetLink.url}`,
+                                  `Ссылка для сброса пароля Zapis KG (действует 60 минут): ${generatedResetLink.url}`,
                                 )}`}
                                 target="_blank"
                                 rel="noopener noreferrer"

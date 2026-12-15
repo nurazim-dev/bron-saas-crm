@@ -2,13 +2,13 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Zapis.kg — CRM и онлайн-запись',
-    short_name: 'Zapis.kg',
+    name: 'Zapis KG — CRM и онлайн-запись',
+    short_name: 'Zapis KG',
     description: 'Онлайн-запись и CRM для барбершопов и салонов красоты',
     start_url: '/dashboard',
     display: 'standalone',
     background_color: '#ffffff',
-    theme_color: '#0f172a',
+    theme_color: '#2454ff',
     icons: [
       {
         src: '/icons/icon-192.png',

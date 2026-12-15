@@ -1,4 +1,5 @@
 'use client';
+import { BrandLogo } from '@/components/layout/brand-logo';
 import { NavigationDrawer } from '@/components/ui/navigation-drawer';
 
 import {
@@ -11,7 +12,6 @@ import {
   Mail,
   Menu,
   Settings,
-  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -112,8 +112,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <Menu className="h-5 w-5" />
           </Button>
           <Link href="/admin" className="flex items-center gap-2 font-bold tracking-tight">
-            <ShieldCheck className="h-5 w-5 text-emerald-400" aria-hidden="true" />
-            <span>Zapis.kg Admin</span>
+            <BrandLogo inverse />
+            <span className="text-xs">Admin</span>
           </Link>
         </div>
 
@@ -165,7 +165,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         >
           <div className="p-4">
             <div className="mb-4 flex items-center justify-between border-b pb-3">
-              <span className="font-bold">Zapis.kg Admin</span>
+              <span className="font-bold">Zapis KG Admin</span>
               <Button
                 variant="ghost"
                 size="icon"

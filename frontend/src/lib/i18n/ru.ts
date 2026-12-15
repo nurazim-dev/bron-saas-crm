@@ -9,7 +9,7 @@ import type {
 
 export const ru = {
   brand: {
-    name: 'Zapis.kg',
+    name: 'Zapis KG',
     tagline: 'Онлайн-запись и CRM для сферы услуг Кыргызстана',
   },
   landing: {
@@ -20,7 +20,7 @@ export const ru = {
     ctaStart: 'Начать бесплатно',
     ctaLogin: 'Войти в кабинет',
     ctaDashboard: 'Перейти в панель',
-    benefitsTitle: 'Почему бизнес выбирает Zapis.kg',
+    benefitsTitle: 'Почему бизнес выбирает Zapis KG',
     benefits: [
       {
         title: 'Расписание без накладок',
@@ -38,7 +38,7 @@ export const ru = {
           'Мастер видит и ведёт только своё расписание, а владелец управляет услугами, графиком и настройками бизнеса.',
       },
     ],
-    footerText: '© 2026 Zapis.kg. Сделано для малого бизнеса Кыргызстана.',
+    footerText: '© 2026 Zapis KG. Сделано для малого бизнеса Кыргызстана.',
   },
   auth: {
     loginTitle: 'Вход в систему',
@@ -420,7 +420,7 @@ export const ru = {
     ],
   },
   publicBooking: {
-    metaTitleSuffix: 'Онлайн-запись | Zapis.kg',
+    metaTitleSuffix: 'Онлайн-запись | Zapis KG',
     metaDescriptionPrefix: 'Круглосуточная онлайн-запись в',
     notFoundTitle: 'Компания не найдена',
     notFoundDescription: 'Проверьте правильность ссылки или свяжитесь с компанией напрямую.',
@@ -457,7 +457,7 @@ export const ru = {
     confirmTitle: 'Вы успешно записаны!',
     confirmSubtitle: 'Ждём вас в назначенное время. Сохраните детали вашего визита:',
     bookAnotherButton: 'Записаться ещё раз',
-    poweredBy: 'Работает на Zapis.kg',
+    poweredBy: 'Работает на Zapis KG',
   },
   common: {
     loading: 'Загрузка...',

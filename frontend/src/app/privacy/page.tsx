@@ -23,7 +23,7 @@ export default function PrivacyPolicyPage() {
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/" className="text-sm font-semibold text-primary hover:underline">
-          ← Zapis.kg
+          ← Zapis KG
         </Link>
         <PublicLangSwitcher lang={lang} onChange={setLang} />
       </div>
@@ -39,7 +39,7 @@ export default function PrivacyPolicyPage() {
           {lang === 'ky' ? (
             <>
               <p>
-                <strong>1. Маалымат операторлору:</strong> Zapis.kg платформасы салондун же
+                <strong>1. Маалымат операторлору:</strong> Zapis KG платформасы салондун же
                 барбершоптун (бизнес) атынан онлайн-жазылууларды кабыл алуу үчүн техникалык кызмат
                 көрсөтөт. Ар бир бизнес өз кардарларынын маалыматтары үчүн жооптуу контролер болуп
                 саналат.
@@ -60,13 +60,13 @@ export default function PrivacyPolicyPage() {
               </p>
               <p>
                 <strong>5. Cookies жана байланыш:</strong> тилди сактоо (`zapis_lang`) жана коопсуз
-                сессиялар үчүн зарыл cookie файлдары колдонулат. Суроолор боюнча: support@zapis.kg.
+                сессиялар үчүн зарыл cookie файлдары колдонулат. Суроолор боюнча салонго кайрылыңыз.
               </p>
             </>
           ) : (
             <>
               <p>
-                <strong>1. Роли операторов данных:</strong> Платформа Zapis.kg выступает техническим
+                <strong>1. Роли операторов данных:</strong> Платформа Zapis KG выступает техническим
                 обработчиком данных для барбершопов и салонов красоты. Каждый бизнес является
                 самостоятельным контролером персональных данных своих клиентов.
               </p>
@@ -86,7 +86,8 @@ export default function PrivacyPolicyPage() {
               </p>
               <p>
                 <strong>5. Cookies и контакты:</strong> используются технические cookie для сессий
-                (`HttpOnly`) и выбора языка (`zapis_lang`). Контакты: support@zapis.kg.
+                (`HttpOnly`) и выбора языка (`zapis_lang`). По вопросам обработки данных обратитесь
+                в салон.
               </p>
             </>
           )}

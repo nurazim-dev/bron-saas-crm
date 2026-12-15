@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/readme-hero.svg" alt="Zapis.kg — Multi-tenant SaaS CRM и онлайн-запись для барбершопов и салонов красоты" width="100%" />
+<img src="./docs/assets/readme-hero.svg" alt="Zapis KG — Multi-tenant SaaS CRM и онлайн-запись для барбершопов и салонов красоты" width="100%" />
 
 <br/>
 <br/>
@@ -35,7 +35,7 @@
 
 ---
 
-**Zapis.kg** — multi-tenant SaaS-платформа для онлайн-записи, CRM-учёта клиентов, ручного учёта оплат и оперативного управления через **Умный Telegram-бот** для барбершопов (`BARBERSHOP`) и салонов красоты (`BEAUTY_SALON`) Кыргызстана.
+**Zapis KG** — multi-tenant SaaS-платформа для онлайн-записи, CRM-учёта клиентов, ручного учёта оплат и оперативного управления через **Умный Telegram-бот** для барбершопов (`BARBERSHOP`) и салонов красоты (`BEAUTY_SALON`) Кыргызстана.
 
 > [!NOTE]
 > **Рыночные стандарты по умолчанию:** часовой пояс `Asia/Bishkek` (`UTC+6`), валюта `KGS` (`сом`), телефоны в формате `E.164` (`+996...`), мультиязычный клиентский интерфейс (`RU` / `KY` / `EN`) и переключатель языка в кабинете персонала.
@@ -144,7 +144,7 @@
 ## Архитектура и стек
 
 <div align="center">
-  <img src="./docs/assets/readme-architecture-flow.svg" alt="Поток данных и архитектура записи Zapis.kg" width="100%" />
+  <img src="./docs/assets/readme-architecture-flow.svg" alt="Поток данных и архитектура записи Zapis KG" width="100%" />
 </div>
 
 <br/>
@@ -312,5 +312,5 @@ npm run dev
 ---
 
 <div align="center">
-  <img src="./docs/assets/readme-footer.svg" alt="Zapis.kg — Создано для барбершопов и салонов красоты Кыргызстана" width="100%" />
+  <img src="./docs/assets/readme-footer.svg" alt="Zapis KG — Создано для барбершопов и салонов красоты Кыргызстана" width="100%" />
 </div>

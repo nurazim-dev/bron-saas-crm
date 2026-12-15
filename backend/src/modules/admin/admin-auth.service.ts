@@ -318,7 +318,7 @@ export async function enrollAdminTotp(
 
   const secret = generateSecret();
   const otpauthUrl = generateURI({
-    issuer: 'Zapis.kg Admin',
+    issuer: 'Zapis KG Admin',
     label: admin.email,
     secret,
   });

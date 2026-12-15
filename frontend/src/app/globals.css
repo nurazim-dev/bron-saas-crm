@@ -162,15 +162,20 @@
   font-size: 24px;
   letter-spacing: -1px;
 }
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  margin-right: 10px;
-  border-radius: 14px;
-  background: var(--primary);
-  color: white;
+.zapis-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.zapis-wordmark {
+  width: 102px;
+  height: 30px;
+  background: url('/brand/wordmark.svg') left center / contain no-repeat;
+}
+.dark .zapis-wordmark,
+.zapis-wordmark.inverse {
+  background-image: url('/brand/wordmark-dark.svg');
 }
 .eyebrow {
   font-size: 11px;

@@ -56,16 +56,16 @@ function readString(payload: Record<string, unknown>, key: string, fallback: str
 registerNotificationTemplate('SYSTEM_TEST', (locale, payload) => {
   const defaultTitle =
     locale === 'KY'
-      ? 'Zapis.kg тесттик билдирүү'
+      ? 'Zapis KG тесттик билдирүү'
       : locale === 'EN'
-        ? 'Zapis.kg test notification'
-        : 'Тестовое уведомление Zapis.kg';
+        ? 'Zapis KG test notification'
+        : 'Тестовое уведомление Zapis KG';
   const defaultMessage =
     locale === 'KY'
-      ? 'Бул Zapis.kg почта кызматынын тесттик каты.'
+      ? 'Бул Zapis KG почта кызматынын тесттик каты.'
       : locale === 'EN'
-        ? 'This is a test message from the Zapis.kg notification system.'
-        : 'Это тестовое сообщение системы уведомлений Zapis.kg.';
+        ? 'This is a test message from the Zapis KG notification system.'
+        : 'Это тестовое сообщение системы уведомлений Zapis KG.';
 
   const subject = readString(payload, 'title', defaultTitle);
   const text = readString(payload, 'message', defaultMessage);
@@ -79,7 +79,7 @@ registerNotificationTemplate('SYSTEM_TEST', (locale, payload) => {
 });
 
 registerNotificationTemplate('GENERIC', (_locale, payload) => {
-  const subject = readString(payload, 'subject', 'Zapis.kg');
+  const subject = readString(payload, 'subject', 'Zapis KG');
   const text = readString(payload, 'text', '');
   const htmlRaw = payload.html;
   const html = typeof htmlRaw === 'string' ? htmlRaw : `<p>${escapeHtml(text)}</p>`;
@@ -95,7 +95,7 @@ registerNotificationTemplate('GENERIC', (_locale, payload) => {
 registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
   const resetUrl = readString(payload, 'resetUrl', '');
   const userName = readString(payload, 'userName', '');
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const expiresRaw = payload.expiresInMinutes;
   const expiresMin = typeof expiresRaw === 'number' && expiresRaw > 0 ? expiresRaw : 60;
 
@@ -105,7 +105,7 @@ registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
     const text = [
       greeting,
       '',
-      `${companyName} (Zapis.kg) аккаунтуңуздун сырсөзүн калыбына келтирүү сурамы алынды.`,
+      `${companyName} (Zapis KG) аккаунтуңуздун сырсөзүн калыбына келтирүү сурамы алынды.`,
       `Жаңы сырсөз орнотуу үчүн төмөнкү шилтемеге өтүңүз (шилтеме ${expiresMin} мүнөт жарактуу):`,
       resetUrl,
       '',
@@ -114,7 +114,7 @@ registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
 
     const html = [
       `<p>${escapeHtml(greeting)}</p>`,
-      `<p><strong>${escapeHtml(companyName)}</strong> (Zapis.kg) аккаунтуңуздун сырсөзүн калыбына келтирүү сурамы алынды.</p>`,
+      `<p><strong>${escapeHtml(companyName)}</strong> (Zapis KG) аккаунтуңуздун сырсөзүн калыбына келтирүү сурамы алынды.</p>`,
       `<p>Шилтеме ${expiresMin} мүнөт жарактуу:</p>`,
       `<p><a href="${escapeHtml(resetUrl)}">Сырсөздү жаңылоо</a></p>`,
       `<p>Же шилтемени көчүрүңүз: ${escapeHtml(resetUrl)}</p>`,
@@ -135,7 +135,7 @@ registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
     const text = [
       greeting,
       '',
-      `We received a password reset request for your account in ${companyName} (Zapis.kg).`,
+      `We received a password reset request for your account in ${companyName} (Zapis KG).`,
       `To set a new password, open the link below (valid for ${expiresMin} minutes):`,
       resetUrl,
       '',
@@ -144,7 +144,7 @@ registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
 
     const html = [
       `<p>${escapeHtml(greeting)}</p>`,
-      `<p>We received a password reset request for your account in <strong>${escapeHtml(companyName)}</strong> (Zapis.kg).</p>`,
+      `<p>We received a password reset request for your account in <strong>${escapeHtml(companyName)}</strong> (Zapis KG).</p>`,
       `<p>The link is valid for ${expiresMin} minutes:</p>`,
       `<p><a href="${escapeHtml(resetUrl)}">Reset password</a></p>`,
       `<p>Or copy the link: ${escapeHtml(resetUrl)}</p>`,
@@ -164,7 +164,7 @@ registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
   const text = [
     greeting,
     '',
-    `Мы получили запрос на сброс пароля для вашего аккаунта в ${companyName} (Zapis.kg).`,
+    `Мы получили запрос на сброс пароля для вашего аккаунта в ${companyName} (Zapis KG).`,
     `Чтобы задать новый пароль, перейдите по ссылке (действует ${expiresMin} минут):`,
     resetUrl,
     '',
@@ -173,7 +173,7 @@ registerNotificationTemplate('PASSWORD_RESET', (locale, payload) => {
 
   const html = [
     `<p>${escapeHtml(greeting)}</p>`,
-    `<p>Мы получили запрос на сброс пароля для вашего аккаунта в <strong>${escapeHtml(companyName)}</strong> (Zapis.kg).</p>`,
+    `<p>Мы получили запрос на сброс пароля для вашего аккаунта в <strong>${escapeHtml(companyName)}</strong> (Zapis KG).</p>`,
     `<p>Ссылка действует ${expiresMin} минут:</p>`,
     `<p><a href="${escapeHtml(resetUrl)}">Сбросить пароль</a></p>`,
     `<p>Или скопируйте ссылку: ${escapeHtml(resetUrl)}</p>`,
@@ -202,7 +202,7 @@ function buildSimpleEmailTemplate(subject: string, lines: string[]): RenderedNot
 }
 
 registerNotificationTemplate('BILLING_PAYMENT_CONFIRMED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const planName = readString(payload, 'planName', '');
   const periodEndIso = readString(payload, 'periodEndIso', '').slice(0, 10);
   const amount = readString(payload, 'amount', '');
@@ -213,7 +213,7 @@ registerNotificationTemplate('BILLING_PAYMENT_CONFIRMED', (_locale, payload) => 
 });
 
 registerNotificationTemplate('BILLING_PAYMENT_REJECTED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const planName = readString(payload, 'planName', '');
   const reason = readString(payload, 'reason', 'Не указана');
   return buildSimpleEmailTemplate(`Заявка на оплату отклонена — ${companyName}`, [
@@ -223,7 +223,7 @@ registerNotificationTemplate('BILLING_PAYMENT_REJECTED', (_locale, payload) => {
 });
 
 registerNotificationTemplate('BILLING_TRIAL_EXPIRING', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const daysLeftRaw = payload.daysLeft;
   const daysLeft = typeof daysLeftRaw === 'number' ? daysLeftRaw : 3;
   return buildSimpleEmailTemplate(`Подписка заканчивается через ${daysLeft} дн. — ${companyName}`, [
@@ -233,7 +233,7 @@ registerNotificationTemplate('BILLING_TRIAL_EXPIRING', (_locale, payload) => {
 });
 
 registerNotificationTemplate('BILLING_PERIOD_ENDED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   return buildSimpleEmailTemplate(`Период подписки завершён — ${companyName}`, [
     `Оплаченный период подписки для ${companyName} завершился.`,
     'Включён льготный период. Пожалуйста, оформите продление в разделе «Оплата и тариф».',
@@ -241,7 +241,7 @@ registerNotificationTemplate('BILLING_PERIOD_ENDED', (_locale, payload) => {
 });
 
 registerNotificationTemplate('BILLING_GRACE_ENDING', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   return buildSimpleEmailTemplate(`Льготный период заканчивается — ${companyName}`, [
     `Льготный период подписки для ${companyName} подходит к концу.`,
     'После окончания льготного периода кабинет перейдёт в режим только чтения.',
@@ -249,7 +249,7 @@ registerNotificationTemplate('BILLING_GRACE_ENDING', (_locale, payload) => {
 });
 
 registerNotificationTemplate('BILLING_LOCKED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   return buildSimpleEmailTemplate(`Кабинет переведён в режим только чтения — ${companyName}`, [
     `Подписка для ${companyName} не продлена, и льготный период истёк.`,
     'Данные сохранены. Чтобы возобновить работу и онлайн-запись, оплатите тариф в разделе «Оплата и тариф».',
@@ -257,7 +257,7 @@ registerNotificationTemplate('BILLING_LOCKED', (_locale, payload) => {
 });
 
 registerNotificationTemplate('NEW_ONLINE_BOOKING', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const serviceName = readString(payload, 'serviceName', '');
   const masterName = readString(payload, 'masterName', '');
   const clientName = readString(payload, 'clientName', '');
@@ -271,7 +271,7 @@ registerNotificationTemplate('NEW_ONLINE_BOOKING', (_locale, payload) => {
 });
 
 registerNotificationTemplate('CLIENT_CANCELLED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const serviceName = readString(payload, 'serviceName', '');
   const clientName = readString(payload, 'clientName', '');
   const localDateTime = readString(payload, 'localDateTime', '');
@@ -283,7 +283,7 @@ registerNotificationTemplate('CLIENT_CANCELLED', (_locale, payload) => {
 });
 
 registerNotificationTemplate('CLIENT_RESCHEDULED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const serviceName = readString(payload, 'serviceName', '');
   const clientName = readString(payload, 'clientName', '');
   const localDateTime = readString(payload, 'localDateTime', '');
@@ -295,7 +295,7 @@ registerNotificationTemplate('CLIENT_RESCHEDULED', (_locale, payload) => {
 });
 
 registerNotificationTemplate('STAFF_BOOKING_FOR_MASTER', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const serviceName = readString(payload, 'serviceName', '');
   const clientName = readString(payload, 'clientName', '');
   const localDateTime = readString(payload, 'localDateTime', '');
@@ -307,7 +307,7 @@ registerNotificationTemplate('STAFF_BOOKING_FOR_MASTER', (_locale, payload) => {
 });
 
 registerNotificationTemplate('PLAN_REMINDER_CAP_REACHED', (_locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   return buildSimpleEmailTemplate(`Лимит авто-напоминаний исчерпан — ${companyName}`, [
     `В этом месяце достигнут лимит автоматических напоминаний для ${companyName}.`,
     'Вы можете перейти на более высокий тариф в разделе «Оплата и тариф».',
@@ -318,7 +318,7 @@ function buildReminderTemplate(
   locale: Locale,
   payload: Record<string, unknown>,
 ): RenderedNotification {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const serviceName = readString(payload, 'serviceName', '');
   const localDateTime = readString(payload, 'localDateTime', '');
   const address = readString(payload, 'address', '');
@@ -385,7 +385,7 @@ registerNotificationTemplate('PREPAYMENT_EXPIRED_STAFF', (_locale, payload) => {
 });
 
 registerNotificationTemplate('PREPAYMENT_EXPIRED_CLIENT', (locale, payload) => {
-  const companyName = readString(payload, 'companyName', 'Zapis.kg');
+  const companyName = readString(payload, 'companyName', 'Zapis KG');
   const serviceName = readString(payload, 'serviceName', '');
   const localDateTime = readString(payload, 'localDateTime', '');
   if (locale === 'KY') {
@@ -405,7 +405,7 @@ registerNotificationTemplate('PREPAYMENT_EXPIRED_CLIENT', (locale, payload) => {
 
 registerNotificationTemplate('EMAIL_VERIFICATION', (_locale, payload) => {
   const url = readString(payload, 'verifyUrl', '');
-  const subject = 'Подтвердите email — Zapis.kg';
+  const subject = 'Подтвердите email — Zapis KG';
   const text = `Для подтверждения email откройте ссылку. Она действует 60 минут:\n${url}\nЕсли вы не отправляли запрос, проигнорируйте письмо.`;
   return {
     subject,
@@ -418,7 +418,7 @@ registerNotificationTemplate('EMAIL_VERIFICATION', (_locale, payload) => {
 registerNotificationTemplate('STAFF_INVITATION', (_locale, payload) => {
   const name = readString(payload, 'name', '');
   const url = readString(payload, 'inviteUrl', '');
-  const subject = 'Приглашение в команду — Zapis.kg';
+  const subject = 'Приглашение в команду — Zapis KG';
   const text = `${name}, вас пригласили в команду. Установите пароль по ссылке в течение 60 минут:\n${url}`;
   return {
     subject,

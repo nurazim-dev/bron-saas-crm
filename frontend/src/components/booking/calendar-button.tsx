@@ -29,7 +29,7 @@ export function CalendarButton({
     const lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Zapis.kg//Booking//RU',
+      'PRODID:-//Zapis KG//Booking//RU',
       'BEGIN:VEVENT',
       `UID:${crypto.randomUUID()}@zapis.kg`,
       `DTSTAMP:${stamp(new Date().toISOString())}`,
