@@ -65,6 +65,36 @@ describe('Phase 23: Onboarding & Presets (BR-21)', () => {
     await prisma.plan.deleteMany({ where: { code: { startsWith: 'p23-plan-' } } });
   });
 
+  it('serializes repeated setup at the plan limit and rolls back an over-limit batch', async () => {
+    setClock(new FakeClock('2026-11-20T10:00:00.000Z'));
+    const company = await createCompanyFactory({});
+    await createSub(company.id, 2);
+    const sub = await prisma.subscription.findUniqueOrThrow({ where: { companyId: company.id } });
+    await prisma.plan.update({ where: { id: sub.planId }, data: { maxServices: 1 } });
+    const owner = await createUserFactory(company.id, { role: Role.OWNER });
+    const token = signAccessToken({
+      sub: owner.id,
+      companyId: company.id,
+      role: Role.OWNER,
+      tv: owner.tokenVersion,
+    });
+    const apply = (name: string) =>
+      request(app)
+        .post('/api/v1/onboarding/apply')
+        .set('Authorization', 'Bearer ' + token)
+        .send({
+          ownerServesClients: false,
+          firstMaster: { name: 'Бектур' },
+          services: [{ name, durationMin: 30, price: 500 }],
+        });
+    const responses = await Promise.all([apply('Стрижка'), apply('Стрижка')]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+    await apply('Укладка').expect(402);
+    expect(await prisma.service.count({ where: { companyId: company.id } })).toBe(1);
+    expect(await prisma.user.count({ where: { companyId: company.id, role: Role.MASTER } })).toBe(
+      1,
+    );
+  });
   it('computes onboarding steps from real data, returns presets by niche, and applies idempotently', async () => {
     setClock(new FakeClock('2026-11-20T10:00:00.000Z'));
 

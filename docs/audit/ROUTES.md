@@ -1,6 +1,6 @@
 # Маршруты API
 
-Сгенерировано scripts/route-inventory.mjs. Операций — 165. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
+Сгенерировано scripts/route-inventory.mjs. Операций — 169. Отмечены только явные authenticate, authenticateAdmin, authenticateAdminEnroll, requireRole, requirePermission, validate и requireWritableSubscription на уровне Express. Прочерк требует проверки логики сервиса. Путь файла указан от backend/src/modules/.
 
 | Операция | Сессия | Права | Валидация | Подписка | Файл |
 | --- | --- | --- | --- | --- | --- |
@@ -9,6 +9,7 @@
 | `DELETE /api/v1/auth/sessions/:id` | staff | — | ✓ | — | auth/auth.routes.ts |
 | `DELETE /api/v1/billing/payments/:id` | staff | billing.manage | ✓ | — | billing/billing.routes.ts |
 | `DELETE /api/v1/clients/tags/:tagId` | staff | customer.read + customer.update | ✓ | ✓ | clients/clients.routes.ts |
+| `DELETE /api/v1/company/branches/:id` | staff | organization.manage | ✓ | ✓ | company/company.routes.ts |
 | `DELETE /api/v1/me/telegram` | staff | — | — | — | notifications/phase20.routes.ts |
 | `DELETE /api/v1/services/:id` | staff | service.manage | ✓ | ✓ | services/services.routes.ts |
 | `DELETE /api/v1/services/packages/:id` | staff | service.manage | ✓ | ✓ | services/services.routes.ts |
@@ -50,6 +51,7 @@
 | `GET /api/v1/clients/:id` | staff | customer.read | ✓ | — | clients/clients.routes.ts |
 | `GET /api/v1/clients/tags` | staff | customer.read | — | — | clients/clients.routes.ts |
 | `GET /api/v1/company` | staff | — | — | — | company/company.routes.ts |
+| `GET /api/v1/company/branches` | staff | organization.manage | — | — | company/company.routes.ts |
 | `GET /api/v1/company/capabilities` | staff | — | — | — | company/company.routes.ts |
 | `GET /api/v1/export/appointments.csv` | staff | reports.export | ✓ | — | analytics/analytics.routes.ts |
 | `GET /api/v1/export/clients.csv` | staff | reports.export | ✓ | — | analytics/analytics.routes.ts |
@@ -142,6 +144,7 @@
 | `POST /api/v1/clients/merge` | staff | customer.read + customer.update | ✓ | ✓ | clients/clients.routes.ts |
 | `POST /api/v1/clients/merge/preview` | staff | customer.read + customer.update | ✓ | — | clients/clients.routes.ts |
 | `POST /api/v1/clients/tags` | staff | customer.read + customer.update | ✓ | ✓ | clients/clients.routes.ts |
+| `POST /api/v1/company/branches` | staff | organization.manage | ✓ | ✓ | company/company.routes.ts |
 | `POST /api/v1/me/telegram/link-code` | staff | — | — | — | notifications/phase20.routes.ts |
 | `POST /api/v1/notifications/:id/read` | staff | — | ✓ | — | notifications/notifications.routes.ts |
 | `POST /api/v1/notifications/read-all` | staff | — | — | — | notifications/notifications.routes.ts |
@@ -167,5 +170,6 @@
 | `PUT /api/v1/admin/companies/:id/subscription` | admin | — | ✓ | — | admin/admin.routes.ts |
 | `PUT /api/v1/admin/settings` | admin | — | ✓ | — | admin/admin.routes.ts |
 | `PUT /api/v1/clients/:id/tags` | staff | customer.read + customer.update | ✓ | ✓ | clients/clients.routes.ts |
+| `PUT /api/v1/company/branches/:id` | staff | organization.manage | ✓ | ✓ | company/company.routes.ts |
 | `PUT /api/v1/staff/:id/services` | staff | staff.manage | ✓ | ✓ | staff/staff.routes.ts |
 | `PUT /api/v1/staff/:id/working-hours` | staff | staff.manage | ✓ | ✓ | staff/staff.routes.ts |

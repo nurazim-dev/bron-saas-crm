@@ -179,6 +179,7 @@ model Company {
   updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
   deletedAt            DateTime?     @db.Timestamptz(3)
   users                User[]
+  branches             Branch[]
   services             Service[]
   servicePackages      ServicePackage[]
   clients              Client[]
@@ -748,4 +749,18 @@ model AuthSession {
   user User @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([companyId, userId, revokedAt])
+}
+
+model Branch {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String    @db.Uuid
+  name       String
+  address    String?
+  phone      String?
+  timezone   String
+  isPrimary  Boolean   @default(false)
+  archivedAt DateTime? @db.Timestamptz(3)
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
 }

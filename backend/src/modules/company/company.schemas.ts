@@ -122,3 +122,14 @@ export const updateCompanyBodySchema = z
   .strict();
 
 export type UpdateCompanyBody = z.infer<typeof updateCompanyBodySchema>;
+
+export const branchParams = z.object({ id: z.string().uuid() }).strict();
+export const branchBody = z
+  .object({
+    name: z.string().transform(sanitizeText).pipe(z.string().min(2).max(100)),
+    address: z.string().transform(sanitizeText).pipe(z.string().min(2).max(300)),
+    phone: z.string().max(40).nullable(),
+    timezone: ianaTimezoneSchema,
+  })
+  .strict();
+export type BranchInput = z.infer<typeof branchBody>;

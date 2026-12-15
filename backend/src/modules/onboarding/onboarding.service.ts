@@ -2,7 +2,7 @@ import { Prisma, Role } from '../../generated/prisma/client.js';
 import { now as clockNow } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { assertWithinStaffLimit } from '../billing/billing.service.js';
+import { assertWithinServiceLimit, assertWithinStaffLimit } from '../billing/billing.service.js';
 import { getPresetsForBusinessType, SERVICE_PRESETS } from './onboarding.presets.js';
 import type { ApplyOnboardingBody } from './onboarding.schemas.js';
 
@@ -102,13 +102,16 @@ export async function applyOnboarding(
   ownerUserId: string,
   input: ApplyOnboardingBody,
 ): Promise<OnboardingStateDto> {
-  if (input.firstMaster) {
-    await assertWithinStaffLimit(companyId, 1);
-  }
-
   const presetById = new Map(SERVICE_PRESETS.map((p) => [p.id, p]));
 
   await prisma.$transaction(async (tx) => {
+    // Serialize retries before reading existing services or staff counts.
+    await tx.$queryRaw`SELECT "id" FROM "Company" WHERE "id" = ${companyId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+    const owner = await tx.user.findFirst({
+      where: { id: ownerUserId, companyId, role: Role.OWNER, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!owner) throw new AppError('NOT_FOUND', 404, 'Owner not found');
     if (input.phone !== undefined || input.address !== undefined) {
       await tx.company.update({
         where: { id: companyId },
@@ -150,11 +153,15 @@ export async function applyOnboarding(
       allServiceIds.push(createdSvc.id);
     }
 
+    // Count only newly inserted services. Exceeding the plan rolls back the batch.
+    if (allServiceIds.length > existingServices.length)
+      await assertWithinServiceLimit(companyId, 0, tx);
+
     const defaultDays = [1, 2, 3, 4, 5, 6]; // Mon-Sat 10:00-20:00 per BR-21
 
     if (input.ownerServesClients) {
       await tx.user.update({
-        where: { id: ownerUserId },
+        where: { id: ownerUserId, companyId, role: Role.OWNER },
         data: { isBookable: true },
       });
 
@@ -167,7 +174,7 @@ export async function applyOnboarding(
 
       if (input.applyDefaultHours) {
         const existingOwnerHours = await tx.workingHours.count({
-          where: { userId: ownerUserId },
+          where: { userId: ownerUserId, user: { companyId } },
         });
         if (existingOwnerHours === 0) {
           await tx.workingHours.createMany({
@@ -183,6 +190,19 @@ export async function applyOnboarding(
     }
 
     if (input.firstMaster) {
+      const existing = await tx.user.findFirst({
+        where: {
+          companyId,
+          role: Role.MASTER,
+          isActive: true,
+          deletedAt: null,
+          name: input.firstMaster.name,
+          phone: input.firstMaster.phone ?? null,
+        },
+        select: { id: true },
+      });
+      if (existing) return;
+      await assertWithinStaffLimit(companyId, 1, tx);
       const createdMaster = await tx.user.create({
         data: {
           companyId,

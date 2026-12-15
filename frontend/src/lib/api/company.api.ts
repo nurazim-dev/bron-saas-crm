@@ -53,3 +53,27 @@ export async function updateCompany(payload: UpdateCompanyPayload): Promise<Comp
   useAuthStore.getState().setCompany(company);
   return company;
 }
+
+export interface BranchDetails {
+  name: string;
+  address: string | null;
+  phone: string | null;
+  timezone: string;
+}
+export interface Branch extends BranchDetails {
+  id: string;
+  isPrimary: boolean;
+}
+const branchPath = '/company/branches';
+export async function loadBranches() {
+  return (await apiClient.get<ApiSuccessEnvelope<Branch[]>>(branchPath)).data.data;
+}
+export async function saveBranch(input: BranchDetails, id?: string) {
+  const result = id
+    ? await apiClient.put<ApiSuccessEnvelope<Branch>>(branchPath + '/' + id, input)
+    : await apiClient.post<ApiSuccessEnvelope<Branch>>(branchPath, input);
+  return result.data.data;
+}
+export async function archiveBranch(id: string) {
+  await apiClient.delete(branchPath + '/' + id);
+}

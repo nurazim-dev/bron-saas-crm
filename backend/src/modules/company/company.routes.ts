@@ -8,7 +8,8 @@ import {
   getCompanyController,
   updateCompanyController,
 } from './company.controller.js';
-import { updateCompanyBodySchema } from './company.schemas.js';
+import { branches, createBranch, updateBranch, archiveBranch } from './branches.controller.js';
+import { branchBody, branchParams, updateCompanyBodySchema } from './company.schemas.js';
 
 export const companyRouter = Router();
 
@@ -22,4 +23,28 @@ companyRouter.patch(
   requirePermission('organization.manage'),
   validate({ body: updateCompanyBodySchema }),
   updateCompanyController,
+);
+
+const owner = [authenticate, requirePermission('organization.manage')];
+companyRouter.get('/branches', ...owner, branches);
+companyRouter.post(
+  '/branches',
+  ...owner,
+  requireWritableSubscription,
+  validate({ body: branchBody }),
+  createBranch,
+);
+companyRouter.put(
+  '/branches/:id',
+  ...owner,
+  requireWritableSubscription,
+  validate({ params: branchParams, body: branchBody }),
+  updateBranch,
+);
+companyRouter.delete(
+  '/branches/:id',
+  ...owner,
+  requireWritableSubscription,
+  validate({ params: branchParams }),
+  archiveBranch,
 );
