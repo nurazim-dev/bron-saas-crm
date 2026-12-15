@@ -78,11 +78,11 @@ type SessionDb = Pick<TransactionClient, 'authSession'>;
  * Issues a new server-side session for exactly one membership (User row). The JWT carries
  * that membership's id, companyId, role and tokenVersion; nothing else grants access.
  */
-export async function issueSessionTokens(
+async function issueSessionTokens(
   user: User,
   company: Company,
-  userAgent = '',
-  db: SessionDb = prisma,
+  userAgent: string,
+  db: SessionDb,
 ): Promise<AuthSessionResult> {
   if (user.companyId !== company.id) {
     throw new AppError('UNAUTHENTICATED', 401, 'Membership does not belong to company');
@@ -143,7 +143,7 @@ export async function registerOwnerAndCompany(
   const passwordHash = await hashPassword(input.password);
 
   try {
-    const { company, owner } = await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx) => {
       const slug = await generateUniqueCompanySlug(input.companyName, async (candidate) => {
         const found = await prismaUnfiltered.company.findUnique({ where: { slug: candidate } });
         return found !== null;
@@ -186,10 +186,8 @@ export async function registerOwnerAndCompany(
 
       await createTrialSubscriptionForCompany(tx, createdCompany.id);
 
-      return { company: createdCompany, owner: createdOwner };
+      return issueSessionTokens(createdOwner, createdCompany, userAgent, tx);
     });
-
-    return issueSessionTokens(owner, company, userAgent);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       throw new AppError('CONFLICT', 409, 'Email or company slug already exists');
@@ -236,7 +234,29 @@ export async function loginWithEmailPassword(
     available.find((member) => member.companyId === identity.lastCompanyId) ?? available[0];
   if (!selected) throw new AppError('UNAUTHENTICATED', 401, 'Invalid email or password');
 
-  return issueSessionTokens(selected, selected.company, userAgent);
+  return prisma.$transaction(async (tx) => {
+    // Argon2 runs outside the lock. Revalidate its inputs before creating the session.
+    await lockIdentity(tx, identity.id);
+    const member = await tx.user.findFirst({
+      where: {
+        id: selected.id,
+        companyId: selected.companyId,
+        identityId: identity.id,
+        tokenVersion: selected.tokenVersion,
+        isActive: true,
+        deletedAt: null,
+        identity: {
+          email: identity.email,
+          credentialVersion: identity.credentialVersion,
+          passwordHash: identity.passwordHash,
+        },
+        company: { deletedAt: null, suspendedAt: null },
+      },
+      include: { company: true },
+    });
+    if (!member) throw new AppError('UNAUTHENTICATED', 401, 'Invalid email or password');
+    return issueSessionTokens(member, member.company, userAgent, tx);
+  });
 }
 
 export async function refreshAuthSession(
@@ -365,7 +385,7 @@ export async function changeUserPassword(
 
   const newPasswordHash = await hashPassword(input.newPassword);
 
-  const updatedUser = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     // A concurrent reset/change must invalidate the password verified above.
     const changed = await tx.identity.updateMany({
       where: {
@@ -404,10 +424,9 @@ export async function changeUserPassword(
       context: auditContext,
     });
 
-    return tx.user.findFirstOrThrow({ where: { id: user.id, companyId } });
+    const updatedUser = await tx.user.findFirstOrThrow({ where: { id: user.id, companyId } });
+    return issueSessionTokens(updatedUser, user.company, userAgent, tx);
   });
-
-  return issueSessionTokens(updatedUser, user.company, userAgent);
 }
 
 export async function logoutAuthSession(token: string | undefined): Promise<void> {
