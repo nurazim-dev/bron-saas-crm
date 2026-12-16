@@ -302,7 +302,7 @@ describe('Security Domain A: Access Control, Tenancy, Mass Assignment & Public P
     expect(suspRes.status).toBe(403);
     expect(asBody(suspRes.body).error?.code).toBe('COMPANY_SUSPENDED');
 
-    // 5. Billing-LOCKED token -> GET allowed (200), non-allowlisted staff writes -> 402 SUBSCRIPTION_REQUIRED
+    // 5. Billing-LOCKED token -> GET allowed (200), non-allowlisted staff writes -> 402 SUBSCRIPTION_LOCKED
     expect(
       (await request(app).get('/api/v1/services').set('Authorization', `Bearer ${tokenLocked}`))
         .status,

@@ -176,7 +176,7 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
     for (const reqPromise of lockedChecks) {
       const res = await reqPromise;
       expect(res.status).toBe(402);
-      expect((res.body as { error: { code: string } }).error.code).toBe('SUBSCRIPTION_REQUIRED');
+      expect((res.body as { error: { code: string } }).error.code).toBe('SUBSCRIPTION_LOCKED');
     }
 
     // GET routes keep working

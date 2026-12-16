@@ -415,7 +415,7 @@ export function registerReminderOutboxHooks(): void {
         return { skip: true, reason: 'REMINDER_MODE_CHANGED' };
       }
 
-      if (message.channel !== NotificationChannel.TELEGRAM && company.subscription) {
+      if (company.subscription) {
         const settings = await getPlatformSettings(db);
         const billingState = computeBillingState(
           {
@@ -431,6 +431,11 @@ export function registerReminderOutboxHooks(): void {
           return { skip: true, reason: 'COMPANY_LOCKED' };
         }
 
+        // Linked Telegram reminders are independent of the paid SMS/WhatsApp quota.
+        if (message.channel === NotificationChannel.TELEGRAM) return { skip: false };
+        if (!company.subscription.plan.featureAutoReminders) {
+          return { skip: true, reason: 'FEATURE_NOT_IN_PLAN' };
+        }
         const cap = company.subscription.plan.maxRemindersPerMonth;
         if (cap !== null) {
           const localDt = DateTime.fromJSDate(currentNow, { zone: company.timezone });
@@ -442,6 +447,7 @@ export function registerReminderOutboxHooks(): void {
             where: {
               companyId: company.id,
               kind: { in: [...REMINDER_KINDS] },
+              channel: { in: [NotificationChannel.SMS, NotificationChannel.WHATSAPP] },
               status: OutboxStatus.SENT,
               sentAt: { gte: monthStartUtc, lt: nextMonthStartUtc },
             },

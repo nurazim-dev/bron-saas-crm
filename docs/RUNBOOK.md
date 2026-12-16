@@ -94,7 +94,7 @@ psql -U zapis -d zapis_restored -tAc "SELECT conname FROM pg_constraint WHERE co
 
 - When `Subscription.periodEndsAt` (plus grace if applicable) passes, the tenant enters `LOCKED` read-only mode.
 - **No data is ever deleted**: staff can still view calendar/clients/analytics, export CSV, and access `/dashboard/billing` to submit/view invoices.
-- Any mutating staff API call returns `402 SUBSCRIPTION_REQUIRED`.
+- Any mutating staff API call returns `402 SUBSCRIPTION_LOCKED`.
 - Confirming a paid invoice or extending the subscription in `/admin` immediately restores `ACTIVE` access.
 
 ## Портфолио мастеров (U2–U5)

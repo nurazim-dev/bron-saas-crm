@@ -626,6 +626,25 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
       where: { code: { startsWith: 'p20-plan-' } },
       data: { featureAutoReminders: false },
     });
+    const queued = backfilled.find((row) => row.channel !== NotificationChannel.TELEGRAM);
+    if (!queued) throw Error('Expected an automatic client reminder');
+    await prisma.outboxMessage.create({
+      data: {
+        companyId: company.id,
+        appointmentId: appt2.id,
+        channel: queued.channel,
+        kind: queued.kind,
+        recipient: queued.recipient,
+        payload: {},
+        scheduledFor: queued.scheduledFor,
+        dedupeKey: 'queued-before-downgrade',
+      },
+    });
+    await runOutboxDispatcherOnce();
+    expect(fakeClient.sent).toHaveLength(1);
+    expect(
+      await prisma.outboxMessage.findUnique({ where: { dedupeKey: 'queued-before-downgrade' } }),
+    ).toMatchObject({ status: 'SKIPPED', lastError: 'FEATURE_NOT_IN_PLAN' });
     const freshOwnerToken = signAccessToken({
       sub: owner.id,
       companyId: company.id,

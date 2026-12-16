@@ -984,7 +984,7 @@ export async function assertWritableSubscription(companyId: string): Promise<voi
   const { computed } = await loadSubscriptionWithPlanAndSettings(companyId);
   if (computed.state === SubscriptionStatus.LOCKED) {
     throw new AppError(
-      'SUBSCRIPTION_REQUIRED',
+      'SUBSCRIPTION_LOCKED',
       402,
       'Subscription has expired. Renew your plan to make changes.',
     );
@@ -1008,7 +1008,7 @@ export async function assertPlanFeature(companyId: string, feature: PlanFeatureK
   const { sub, computed } = await loadSubscriptionWithPlanAndSettings(companyId);
   if (computed.state === SubscriptionStatus.LOCKED) {
     throw new AppError(
-      'SUBSCRIPTION_REQUIRED',
+      'SUBSCRIPTION_LOCKED',
       402,
       'Subscription has expired. Renew your plan to make changes.',
     );
@@ -1038,7 +1038,7 @@ export async function assertOptionalPlanFeature(
   const computed = computeBillingState(sub, clockNow(), { graceDays: settings.graceDays });
   if (computed.state === SubscriptionStatus.LOCKED) {
     throw new AppError(
-      'SUBSCRIPTION_REQUIRED',
+      'SUBSCRIPTION_LOCKED',
       402,
       'Subscription has expired. Renew your plan to make changes.',
     );

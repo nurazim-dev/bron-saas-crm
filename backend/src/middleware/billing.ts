@@ -29,7 +29,7 @@ export function isBillingWriteAllowlisted(method: string, originalUrl: string): 
 }
 
 /**
- * Blocks mutating staff requests with 402 SUBSCRIPTION_REQUIRED when the company is LOCKED,
+ * Blocks mutating staff requests with 402 SUBSCRIPTION_LOCKED when the company is LOCKED,
  * unless the route is on the BR-19 allowlist.
  */
 export const requireWritableSubscription: RequestHandler = async (req, _res, next) => {

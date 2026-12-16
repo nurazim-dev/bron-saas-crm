@@ -173,7 +173,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     loadBilling();
 
     const handle402 = () => {
-      toast.error(ru.errors.SUBSCRIPTION_REQUIRED);
+      toast.error(ru.errors.SUBSCRIPTION_LOCKED);
       loadBilling();
     };
     window.addEventListener('zapis:billing-402', handle402);

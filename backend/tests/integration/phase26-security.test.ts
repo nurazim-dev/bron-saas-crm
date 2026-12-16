@@ -204,7 +204,7 @@ describe('Phase 26: Security Sweeps, Isolation & Redaction', () => {
       const req = request(app)[w.method](w.url).set('Authorization', `Bearer ${ownerToken}`);
       const res = w.body ? await req.send(w.body) : await req;
       expect(res.status, `LOCKED ${w.method.toUpperCase()} ${w.url}`).toBe(402);
-      expect(asErr(res.body).error.code).toBe('SUBSCRIPTION_REQUIRED');
+      expect(asErr(res.body).error.code).toBe('SUBSCRIPTION_LOCKED');
     }
 
     // Impersonation read-only (403) even when subscription is ACTIVE
