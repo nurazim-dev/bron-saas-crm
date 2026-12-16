@@ -98,12 +98,16 @@ export function LandingPricingSection() {
           {platform.plans.map((plan) => (
             <Card
               key={plan.id}
-              className="flex flex-col justify-between border-border/80 shadow-xs"
+              className="flex min-w-0 flex-col justify-between wrap-anywhere border-border/80 shadow-xs"
             >
-              <CardHeader>
-                <CardTitle className="text-xl font-bold">{plan.name}</CardTitle>
+              <CardHeader className="min-w-0 grid-cols-1">
+                <CardTitle className="min-w-0 wrap-anywhere text-xl font-bold">
+                  {plan.name}
+                </CardTitle>
                 {plan.description && (
-                  <p className="text-xs text-muted-foreground">{plan.description}</p>
+                  <p className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
+                    {plan.description}
+                  </p>
                 )}
                 <p className="mt-2 text-3xl font-extrabold">
                   {Number(plan.priceMonthly) === 0 ? (

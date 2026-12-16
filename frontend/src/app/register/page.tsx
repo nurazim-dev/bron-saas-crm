@@ -127,7 +127,7 @@ function RegisterFormContent() {
           </CardTitle>
           <CardDescription>{ru.auth.registerSubtitle}</CardDescription>
           {selection?.id === planId && selection && (
-            <p className="text-sm text-muted-foreground" role="status">
+            <p className="wrap-anywhere text-sm text-muted-foreground" role="status">
               {selection.message}
             </p>
           )}
