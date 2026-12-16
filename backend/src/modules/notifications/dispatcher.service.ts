@@ -236,14 +236,14 @@ export async function runOutboxDispatcherOnce(
       }
       if (skipReason === undefined) await deliverMessage(msg, registry);
     } catch (err) {
-      const { isPermanent, sanitizedMessage } = classifyProviderError(err);
+      const { isPermanent, diagnostic } = classifyProviderError(err);
       const exhausted = isPermanent || attempts >= msg.maxAttempts;
       const minutes = RETRY_BACKOFF_MINUTES[attempts - 1] ?? 720;
       await finish(
         {
           status: exhausted ? OutboxStatus.FAILED : OutboxStatus.PENDING,
           attempts,
-          lastError: sanitizedMessage,
+          lastError: diagnostic,
           ...(!exhausted ? { scheduledFor: addMinutesUtc(currentNow, minutes) } : {}),
         },
         exhausted ? 'failed' : 'retried',

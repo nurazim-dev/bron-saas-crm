@@ -443,8 +443,16 @@ describe('Platform Admin Backend (Phase 15 / BR-20)', () => {
     });
     await prisma.outboxMessage.update({
       where: { id: enq.id ?? '' },
-      data: { status: OutboxStatus.FAILED, lastError: 'SMTP timeout' },
+      data: { status: OutboxStatus.FAILED, lastError: 'SMTP timeout for private@example.test' },
     });
+    const failedMessages = await request(app)
+      .get('/api/v1/admin/outbox?status=FAILED')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(failedMessages.body).toMatchObject({
+      data: [{ id: enq.id, lastError: 'DELIVERY_FAILED' }],
+    });
+    expect(failedMessages.text).not.toContain('private@example.test');
     const retryRes = await request(app)
       .post(`/api/v1/admin/outbox/${enq.id ?? ''}/retry`)
       .set('Authorization', `Bearer ${adminToken}`);

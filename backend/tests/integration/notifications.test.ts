@@ -219,7 +219,7 @@ describe('Notification infrastructure (Phase 12)', () => {
         const msg = await prisma.outboxMessage.findUniqueOrThrow({ where: { id: msgId } });
         expect(msg.status).toBe(OutboxStatus.PENDING);
         expect(msg.attempts).toBe(attempt);
-        expect(msg.lastError).not.toContain('secret-token');
+        expect(msg.lastError).toBe('DELIVERY_FAILED');
 
         const delayMinutes = RETRY_BACKOFF_MINUTES[attempt - 1] ?? 0;
         const expectedDelayMs = delayMinutes * 60_000;

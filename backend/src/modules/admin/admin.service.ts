@@ -21,6 +21,7 @@ import { prisma, prismaUnfiltered } from '../../lib/prisma.js';
 import { computeBillingState } from '../billing/billing-state.js';
 import { serializePlan, type PlanDto } from '../billing/billing.service.js';
 import { enqueue } from '../notifications/outbox.service.js';
+import { safeDeliveryDiagnostic } from '../notifications/errors.js';
 import {
   getPlatformSettings,
   invalidatePublicPlatformCache,
@@ -1055,7 +1056,7 @@ export async function listAdminOutbox(query: AdminOutboxQuery) {
       maxAttempts: m.maxAttempts,
       scheduledFor: m.scheduledFor.toISOString(),
       sentAt: m.sentAt ? m.sentAt.toISOString() : null,
-      lastError: m.lastError,
+      lastError: m.lastError === null ? null : safeDeliveryDiagnostic(m.lastError),
       createdAt: m.createdAt.toISOString(),
     })),
     total,
