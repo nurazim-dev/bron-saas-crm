@@ -524,6 +524,7 @@ export interface BillingOverviewDto {
 }
 
 export interface PublicPlatformDto {
+  trialDays: number;
   plans: PlanDto[];
   support: {
     phone: string;

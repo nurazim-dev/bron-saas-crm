@@ -3,8 +3,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -23,7 +23,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { registerOwner } from '@/lib/api/auth.api';
 import { getApiErrorMessage } from '@/lib/api/client';
-import { ru } from '@/lib/i18n/ru';
+import { getPublicPlatform } from '@/lib/api/billing.api';
+import { formatPriceKgs, ru } from '@/lib/i18n/ru';
 import { isValidPhoneInput, normalizePhoneE164OrNull } from '@/lib/phone';
 import type { BusinessType } from '@/types/api';
 
@@ -37,7 +38,7 @@ const registerSchema = z.object({
   phone: z
     .string()
     .trim()
-    .refine((val) => val.length === 0 || isValidPhoneInput(val), {
+    .refine((val) => val.length === 0 || val === '+996' || isValidPhoneInput(val), {
       message: ru.validation.phoneInvalid,
     }),
   password: z.string().min(8, ru.validation.passwordMin).max(128, ru.validation.passwordMax),
@@ -50,6 +51,33 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 function RegisterFormContent() {
   const router = useRouter();
+  const planId = useSearchParams().get('plan');
+  const [selection, setSelection] = useState<{ id: string; message: string } | null>(null);
+  useEffect(() => {
+    if (!planId) return;
+    let active = true;
+    void getPublicPlatform()
+      .then((platform) => {
+        const plan = platform.plans.find((row) => row.id === planId);
+        if (active)
+          setSelection({
+            id: planId,
+            message: plan
+              ? `Вы выбрали «${plan.name}» за ${formatPriceKgs(plan.priceMonthly)} в месяц. Сначала начнётся пробный период на ${platform.trialDays} дн. Переход на выбранный тариф оформляется отдельно в кабинете.`
+              : 'Выбранный тариф больше недоступен. После регистрации можно выбрать действующий тариф в кабинете.',
+          });
+      })
+      .catch(() => {
+        if (active)
+          setSelection({
+            id: planId,
+            message: 'Не удалось проверить выбранный тариф. Условия можно посмотреть в кабинете.',
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [planId]);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -98,6 +126,11 @@ function RegisterFormContent() {
             {ru.auth.registerTitle}
           </CardTitle>
           <CardDescription>{ru.auth.registerSubtitle}</CardDescription>
+          {selection?.id === planId && selection && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {selection.message}
+            </p>
+          )}
         </CardHeader>
 
         <CardContent>
@@ -281,7 +314,9 @@ export default function RegisterPage() {
   return (
     <AuthBootstrap>
       <GuestGuard>
-        <RegisterFormContent />
+        <Suspense fallback={null}>
+          <RegisterFormContent />
+        </Suspense>
       </GuestGuard>
     </AuthBootstrap>
   );

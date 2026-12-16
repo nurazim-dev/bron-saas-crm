@@ -44,7 +44,7 @@ export const ru = {
     loginTitle: 'Вход в систему',
     loginSubtitle: 'Введите email и пароль для доступа к расписанию',
     registerTitle: 'Регистрация компании',
-    registerSubtitle: 'Создайте аккаунт и получите ссылку для онлайн-записи клиентов за 1 минуту',
+    registerSubtitle: 'Создайте аккаунт и настройте онлайн-запись для клиентов',
     emailLabel: 'Электронная почта',
     emailPlaceholder: 'owner@salon.kg',
     passwordLabel: 'Пароль',

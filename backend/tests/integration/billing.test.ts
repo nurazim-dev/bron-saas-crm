@@ -95,6 +95,7 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
       data: { plans: Array<{ code: string }>; registrationOpen: boolean };
     };
     expect(platformBody.data.plans.map((p) => p.code)).toEqual(['FREE', 'BUSINESS', 'PRO']);
+    expect(platformBody.data).toMatchObject({ trialDays: overview.subscription.daysLeft });
     expect(platformBody.data.registrationOpen).toBe(true);
 
     // Close registration
