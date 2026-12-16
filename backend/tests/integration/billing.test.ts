@@ -11,6 +11,7 @@ import { prisma } from '../../src/lib/prisma.js';
 import {
   adjustSubscription,
   assertPlanFeature,
+  cancelPendingPaymentClaim,
   confirmPayment,
   recordOfflinePayment,
   rejectPayment,
@@ -362,6 +363,42 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
     expect(offline.status).toBe(PaymentStatus.CONFIRMED);
   });
 
+  it('records one decision when a cancellation races with approval', async () => {
+    const owner = await registerOwner('race@example.test', 'Concurrent decisions');
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { code: 'PRO' } });
+    const claim = await request(app)
+      .post('/api/v1/billing/payments')
+      .set('Authorization', 'Bearer ' + owner.accessToken)
+      .send({ planId: plan.id, months: 1, method: 'CASH' })
+      .expect(201);
+    const id = (claim.body as { data: { id: string } }).data.id;
+    const [first, second] = await Promise.allSettled([
+      confirmPayment(id, null),
+      cancelPendingPaymentClaim(owner.company.id, owner.user.id, id),
+    ]);
+    const results = [first, second];
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { code: 'ALREADY_REVIEWED', httpStatus: 409 },
+    });
+    const stored = await prisma.subscriptionPayment.findFirstOrThrow({
+      where: { id, companyId: owner.company.id },
+    });
+    expect(stored.status).toBe(first.status === 'fulfilled' ? 'CONFIRMED' : 'CANCELLED');
+    const subscription = await prisma.subscription.findUniqueOrThrow({
+      where: { companyId: owner.company.id },
+    });
+    expect(subscription.planId === plan.id).toBe(first.status === 'fulfilled');
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          companyId: owner.company.id,
+          entityId: id,
+          action: 'billing.payment_claim_cancel',
+        },
+      }),
+    ).toBe(second.status === 'fulfilled' ? 1 : 0);
+  });
   it('syncs subscription status and enqueues deduplicated billing notifications via worker jobs', async () => {
     const clock = new FakeClock(new Date('2026-11-01T10:00:00.000Z'));
     setClock(clock);

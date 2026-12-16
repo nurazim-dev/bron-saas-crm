@@ -452,25 +452,23 @@ export async function cancelPendingPaymentClaim(
   paymentId: string,
   auditContext?: AuditRequestContext,
 ): Promise<SubscriptionPaymentDto> {
-  const existing = await prisma.subscriptionPayment.findFirst({
-    where: { id: paymentId, companyId },
-    include: { plan: { select: { code: true, name: true } } },
-  });
-
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Payment claim not found');
-  }
-
-  if (existing.status !== PaymentStatus.PENDING || existing.source !== PaymentSource.CLAIM) {
-    throw new AppError('ALREADY_REVIEWED', 409, 'Only pending payment claims can be cancelled');
-  }
-
   const updated = await prisma.$transaction(async (tx) => {
-    const res = await tx.subscriptionPayment.update({
-      where: { id: existing.id },
+    const changed = await tx.subscriptionPayment.updateMany({
+      where: {
+        id: paymentId,
+        companyId,
+        status: PaymentStatus.PENDING,
+        source: PaymentSource.CLAIM,
+      },
       data: { status: PaymentStatus.CANCELLED },
+    });
+    const res = await tx.subscriptionPayment.findFirst({
+      where: { id: paymentId, companyId },
       include: { plan: { select: { code: true, name: true } } },
     });
+    if (!res) throw new AppError('NOT_FOUND', 404, 'Payment claim not found');
+    if (!changed.count)
+      throw new AppError('ALREADY_REVIEWED', 409, 'Only pending payment claims can be cancelled');
 
     await audit(tx, {
       actorType: AuditActor.USER,
@@ -478,7 +476,7 @@ export async function cancelPendingPaymentClaim(
       companyId,
       action: 'billing.payment_claim_cancel',
       entityType: 'SubscriptionPayment',
-      entityId: existing.id,
+      entityId: paymentId,
       context: auditContext,
     });
 
