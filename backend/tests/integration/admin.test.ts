@@ -394,12 +394,29 @@ describe('Platform Admin Backend (Phase 15 / BR-20)', () => {
     expect(planCreate.status).toBe(201);
     const newPlanId = (planCreate.body as { data: { id: string } }).data.id;
 
-    const planPatch = await request(app)
-      .patch(`/api/v1/admin/plans/${newPlanId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ isActive: false });
-    expect(planPatch.status).toBe(200);
-
+    const newPlanCode = (planCreate.body as { data: { code: string } }).data.code;
+    const [planPatch, selection] = await Promise.all([
+      request(app)
+        .patch('/api/v1/admin/plans/' + newPlanId)
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ isActive: false }),
+      request(app)
+        .put('/api/v1/admin/settings')
+        .set('Authorization', 'Bearer ' + adminToken)
+        .send({ trialPlanCode: newPlanCode }),
+    ]);
+    expect([
+      [200, 400],
+      [409, 200],
+    ]).toContainEqual([planPatch.status, selection.status]);
+    const settings = await request(app)
+      .get('/api/v1/admin/settings')
+      .set('Authorization', 'Bearer ' + adminToken)
+      .expect(200);
+    const selectedCode = (settings.body as { data: { trialPlanCode: string } }).data.trialPlanCode;
+    expect(await prisma.plan.findUnique({ where: { code: selectedCode } })).toMatchObject({
+      isActive: true,
+    });
     // Users list & password-reset-link
     const usersRes = await request(app)
       .get('/api/v1/admin/users?search=biz@salon.kg')

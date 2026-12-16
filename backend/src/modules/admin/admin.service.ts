@@ -649,73 +649,76 @@ export async function updateAdminPlan(
   body: AdminUpdatePlanBody,
   auditContext?: AuditRequestContext,
 ): Promise<PlanDto> {
-  const existing = await prismaUnfiltered.plan.findUnique({ where: { id: planId } });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Plan not found');
-  }
-
-  if (body.isActive === false) {
-    const settings = await getPlatformSettings(prisma);
-    if (existing.code === settings.trialPlanCode) {
-      throw new AppError('CONFLICT', 409, 'Нельзя деактивировать текущий тариф пробного периода');
+  const result = await prisma.$transaction(async (tx) => {
+    if (body.isActive === false) await tx.$queryRaw`SELECT pg_advisory_xact_lock(27125)::text`;
+    const existing = await tx.plan.findUnique({ where: { id: planId } });
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, 'Plan not found');
     }
-  }
 
-  const updated = await prismaUnfiltered.plan.update({
-    where: { id: planId },
-    data: {
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.description !== undefined ? { description: body.description } : {}),
-      ...(body.priceMonthly !== undefined
-        ? { priceMonthly: new Prisma.Decimal(body.priceMonthly) }
-        : {}),
-      ...(body.maxStaff !== undefined ? { maxStaff: body.maxStaff } : {}),
-      ...(body.maxServices !== undefined ? { maxServices: body.maxServices } : {}),
-      ...(body.maxAppointmentsPerMonth !== undefined
-        ? { maxAppointmentsPerMonth: body.maxAppointmentsPerMonth }
-        : {}),
-      ...(body.maxRemindersPerMonth !== undefined
-        ? { maxRemindersPerMonth: body.maxRemindersPerMonth }
-        : {}),
-      ...(body.featureAnalytics !== undefined ? { featureAnalytics: body.featureAnalytics } : {}),
-      ...(body.featureAutoReminders !== undefined
-        ? { featureAutoReminders: body.featureAutoReminders }
-        : {}),
-      ...(body.featurePrepayment !== undefined
-        ? { featurePrepayment: body.featurePrepayment }
-        : {}),
-      ...(body.featureCrmAdvanced !== undefined
-        ? { featureCrmAdvanced: body.featureCrmAdvanced }
-        : {}),
-      ...(body.featureManualPayments !== undefined
-        ? { featureManualPayments: body.featureManualPayments }
-        : {}),
-      ...(body.featureMultiCompany !== undefined
-        ? { featureMultiCompany: body.featureMultiCompany }
-        : {}),
-      ...(body.featureCustomBranding !== undefined
-        ? { featureCustomBranding: body.featureCustomBranding }
-        : {}),
-      ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-      ...(body.isPublic !== undefined ? { isPublic: body.isPublic } : {}),
-      ...(body.isLegacy !== undefined ? { isLegacy: body.isLegacy } : {}),
-      ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
-    },
+    if (body.isActive === false) {
+      const settings = await getPlatformSettings(tx);
+      if (existing.code === settings.trialPlanCode) {
+        throw new AppError('CONFLICT', 409, 'Нельзя деактивировать текущий тариф пробного периода');
+      }
+    }
+
+    const updated = await tx.plan.update({
+      where: { id: planId },
+      data: {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.priceMonthly !== undefined
+          ? { priceMonthly: new Prisma.Decimal(body.priceMonthly) }
+          : {}),
+        ...(body.maxStaff !== undefined ? { maxStaff: body.maxStaff } : {}),
+        ...(body.maxServices !== undefined ? { maxServices: body.maxServices } : {}),
+        ...(body.maxAppointmentsPerMonth !== undefined
+          ? { maxAppointmentsPerMonth: body.maxAppointmentsPerMonth }
+          : {}),
+        ...(body.maxRemindersPerMonth !== undefined
+          ? { maxRemindersPerMonth: body.maxRemindersPerMonth }
+          : {}),
+        ...(body.featureAnalytics !== undefined ? { featureAnalytics: body.featureAnalytics } : {}),
+        ...(body.featureAutoReminders !== undefined
+          ? { featureAutoReminders: body.featureAutoReminders }
+          : {}),
+        ...(body.featurePrepayment !== undefined
+          ? { featurePrepayment: body.featurePrepayment }
+          : {}),
+        ...(body.featureCrmAdvanced !== undefined
+          ? { featureCrmAdvanced: body.featureCrmAdvanced }
+          : {}),
+        ...(body.featureManualPayments !== undefined
+          ? { featureManualPayments: body.featureManualPayments }
+          : {}),
+        ...(body.featureMultiCompany !== undefined
+          ? { featureMultiCompany: body.featureMultiCompany }
+          : {}),
+        ...(body.featureCustomBranding !== undefined
+          ? { featureCustomBranding: body.featureCustomBranding }
+          : {}),
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        ...(body.isPublic !== undefined ? { isPublic: body.isPublic } : {}),
+        ...(body.isLegacy !== undefined ? { isLegacy: body.isLegacy } : {}),
+        ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+      },
+    });
+
+    await audit(tx, {
+      actorType: AuditActor.ADMIN,
+      actorId: adminId,
+      action: 'admin.plan_update',
+      entityType: 'Plan',
+      entityId: updated.id,
+      metadata: { updatedFields: Object.keys(body) },
+      context: auditContext,
+    });
+
+    return serializePlan(updated);
   });
-
   invalidatePublicPlatformCache();
-
-  await audit(prisma, {
-    actorType: AuditActor.ADMIN,
-    actorId: adminId,
-    action: 'admin.plan_update',
-    entityType: 'Plan',
-    entityId: updated.id,
-    metadata: { updatedFields: Object.keys(body) },
-    context: auditContext,
-  });
-
-  return serializePlan(updated);
+  return result;
 }
 
 export async function listAdminUsers(query: AdminUsersQuery) {
@@ -1158,15 +1161,15 @@ export async function updateAdminSettings(
   body: AdminUpdateSettingsBody,
   auditContext?: AuditRequestContext,
 ): Promise<PlatformSettingsDto> {
-  if (body.trialPlanCode !== undefined) {
-    const plan = await prismaUnfiltered.plan.findUnique({ where: { code: body.trialPlanCode } });
-    if (!plan || !plan.isActive) {
-      throw new AppError('VALIDATION_ERROR', 400, 'trialPlanCode must reference an active plan');
-    }
-  }
-
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   await prisma.$transaction(async (tx) => {
+    if (body.trialPlanCode !== undefined) {
+      // Serialize trial selection with plan deactivation, even before the setting exists.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(27125)::text`;
+      const plan = await tx.plan.findUnique({ where: { code: body.trialPlanCode } });
+      if (!plan?.isActive)
+        throw new AppError('VALIDATION_ERROR', 400, 'trialPlanCode must reference an active plan');
+    }
     for (const [key, value] of entries) {
       await tx.platformSetting.upsert({
         where: { key },
