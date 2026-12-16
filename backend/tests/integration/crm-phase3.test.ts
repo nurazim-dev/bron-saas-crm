@@ -736,6 +736,14 @@ describe('Phase 3 CRM: tags, segments, merge, import, global search, CRM analyti
         .data.staff[0],
     ).toMatchObject({ email: null, phone: null });
 
+    const early = await request(app)
+      .get('/api/v1/analytics/crm')
+      .set(authA)
+      .query({ from: '2001-01-01', to: '2001-01-02' })
+      .expect(200);
+    expect(early.body).toMatchObject({
+      data: { retentionRate: null, retentionCohort: { prior: 0, retained: 0 } },
+    });
     // CRM analytics
     const crmRes = await request(app)
       .get('/api/v1/analytics/crm')

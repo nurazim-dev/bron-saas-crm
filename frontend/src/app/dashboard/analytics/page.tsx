@@ -566,11 +566,23 @@ function AnalyticsContent() {
                     </div>
                     <div className="rounded-lg border p-3">
                       <p className="text-xs text-muted-foreground">Доля повторных</p>
-                      <p className="mt-1 text-xl font-bold">{crmReport.repeatRate}%</p>
+                      <p className="mt-1 text-xl font-bold">
+                        {crmReport.repeatRate === null
+                          ? 'Нет данных'
+                          : crmReport.repeatRate.toLocaleString('ru-RU') + '%'}
+                      </p>
                     </div>
                     <div className="rounded-lg border p-3">
                       <p className="text-xs text-muted-foreground">Удержание за период</p>
-                      <p className="mt-1 text-xl font-bold">{crmReport.retentionRate}%</p>
+                      <p className="mt-1 text-xl font-bold">
+                        {crmReport.retentionRate === null
+                          ? 'Нет данных'
+                          : crmReport.retentionRate.toLocaleString('ru-RU') + '%'}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Из клиентов с визитом до начала периода вернулись{' '}
+                        {crmReport.retentionCohort.retained} из {crmReport.retentionCohort.prior}
+                      </p>
                     </div>
                     <div className="rounded-lg border p-3">
                       <p className="text-xs text-muted-foreground">VIP / В зоне риска</p>

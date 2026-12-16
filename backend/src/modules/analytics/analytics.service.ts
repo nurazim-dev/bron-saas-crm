@@ -823,8 +823,9 @@ export async function getAnalyticsCrm(companyId: string, query: AnalyticsRangeQu
       noShowRiskClients: seg?.no_show_risk_clients ?? 0,
       blockedClients: seg?.blocked_clients ?? 0,
     },
-    retentionRate: prior > 0 ? Math.round((retained / prior) * 1000) / 10 : 0,
-    repeatRate: withVisit > 0 ? Math.round((repeat / withVisit) * 1000) / 10 : 0,
+    retentionCohort: { prior, retained },
+    retentionRate: prior > 0 ? Math.round((retained / prior) * 1000) / 10 : null,
+    repeatRate: withVisit > 0 ? Math.round((repeat / withVisit) * 1000) / 10 : null,
     topClients: topClientRows.map((c) => ({
       id: c.id,
       name: c.name,

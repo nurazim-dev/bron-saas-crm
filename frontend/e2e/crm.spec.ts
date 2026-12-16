@@ -179,6 +179,9 @@ test('CRM Phase 3: tags, CSV import preview/execute, client merge preserving his
 
   // 6. Visit analytics page & capture CRM analytics screenshot
   await page.goto('/dashboard/analytics');
+  await expect(
+    page.getByText(/Из клиентов с визитом до начала периода вернулись 0 из 0/),
+  ).toBeVisible();
   await expect(page.getByText('Оценка по завершённым визитам')).toBeVisible();
   await page.screenshot({
     path: '../.tmp/crm-qa/bron-crm/analytics-crm.png',
