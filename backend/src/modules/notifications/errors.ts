@@ -1,5 +1,3 @@
-const MAX_ERROR_LENGTH = 500;
-
 export class ProviderDeliveryError extends Error {
   readonly isPermanent: boolean;
   readonly code: string | undefined;
@@ -10,17 +8,6 @@ export class ProviderDeliveryError extends Error {
     this.isPermanent = isPermanent;
     this.code = code;
   }
-}
-
-export function sanitizeProviderErrorMessage(raw: string): string {
-  const redacted = raw
-    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/bot[0-9]+:[A-Za-z0-9_-]+/gi, 'bot[REDACTED]')
-    .replace(/(password|token|secret)=([^&\s]+)/gi, '$1=[REDACTED]');
-
-  return redacted.length > MAX_ERROR_LENGTH
-    ? `${redacted.slice(0, MAX_ERROR_LENGTH - 3)}...`
-    : redacted;
 }
 
 export function maskPhone(phone: string): string {
@@ -44,47 +31,50 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 2)}***@${domain}`;
 }
 
-export function classifyProviderError(err: unknown): {
-  isPermanent: boolean;
-  sanitizedMessage: string;
-} {
+const SAFE_DIAGNOSTICS = new Set([
+  'DELIVERY_UNKNOWN',
+  'DELIVERY_FAILED',
+  'INVALID_RECIPIENT',
+  'PROVIDER_OFF',
+  'TELEGRAM_NOT_CONFIGURED',
+  'UNKNOWN_TEMPLATE_KIND',
+  'PROVIDER_NOT_CONFIGURED',
+  'MISSING_APPOINTMENT',
+  'APPOINTMENT_NOT_SCHEDULED',
+  'COMPANY_UNAVAILABLE',
+  'REMINDER_MODE_CHANGED',
+  'COMPANY_LOCKED',
+  'FEATURE_NOT_IN_PLAN',
+  'PLAN_LIMIT',
+  'EENVELOPE',
+  'ECONNECTION',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'ESOCKET',
+]);
+
+export function safeDeliveryDiagnostic(value: string | undefined): string {
+  if (value && (SAFE_DIAGNOSTICS.has(value) || /^(TG|SMTP)_[45][0-9]{2}$/.test(value)))
+    return value;
+  return 'DELIVERY_FAILED';
+}
+
+export function classifyProviderError(err: unknown): { isPermanent: boolean; diagnostic: string } {
   if (err instanceof ProviderDeliveryError) {
+    return { isPermanent: err.isPermanent, diagnostic: safeDeliveryDiagnostic(err.code) };
+  }
+  if (typeof err === 'object' && err !== null) {
+    const { code, responseCode } = err as Record<string, unknown>;
+    const diagnostic = typeof code === 'string' ? safeDeliveryDiagnostic(code) : 'DELIVERY_FAILED';
     return {
-      isPermanent: err.isPermanent,
-      sanitizedMessage: sanitizeProviderErrorMessage(err.message),
+      isPermanent:
+        code === 'EENVELOPE' &&
+        !(typeof responseCode === 'number' && responseCode >= 500 && responseCode < 600),
+      diagnostic:
+        diagnostic === 'DELIVERY_FAILED' && typeof responseCode === 'number'
+          ? safeDeliveryDiagnostic('SMTP_' + String(responseCode))
+          : diagnostic,
     };
   }
-
-  if (typeof err === 'object' && err !== null) {
-    const record = err as Record<string, unknown>;
-    const message =
-      typeof record.message === 'string' ? record.message : 'Unknown provider delivery error';
-    const responseCode = typeof record.responseCode === 'number' ? record.responseCode : undefined;
-    const code = typeof record.code === 'string' ? record.code : undefined;
-
-    if (responseCode !== undefined && responseCode >= 500 && responseCode < 600) {
-      return { isPermanent: false, sanitizedMessage: sanitizeProviderErrorMessage(message) };
-    }
-    if (code === 'EENVELOPE') {
-      return { isPermanent: true, sanitizedMessage: sanitizeProviderErrorMessage(message) };
-    }
-    if (
-      code === 'ECONNECTION' ||
-      code === 'ETIMEDOUT' ||
-      code === 'ECONNREFUSED' ||
-      code === 'ESOCKET'
-    ) {
-      return { isPermanent: false, sanitizedMessage: sanitizeProviderErrorMessage(message) };
-    }
-    if (responseCode !== undefined && responseCode >= 400 && responseCode < 500) {
-      return { isPermanent: false, sanitizedMessage: sanitizeProviderErrorMessage(message) };
-    }
-
-    return { isPermanent: false, sanitizedMessage: sanitizeProviderErrorMessage(message) };
-  }
-
-  return {
-    isPermanent: false,
-    sanitizedMessage: sanitizeProviderErrorMessage(String(err)),
-  };
+  return { isPermanent: false, diagnostic: 'DELIVERY_FAILED' };
 }

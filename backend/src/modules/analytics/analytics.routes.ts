@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate, getAuthActor } from '../../middleware/authenticate.js';
 import { requireFeature } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { getValidatedQuery, validate } from '../../middleware/validate.js';
 import {
   type AnalyticsRangeQuery,
@@ -10,8 +9,12 @@ import {
   type AnalyticsTimeseriesQuery,
   analyticsTimeseriesQuerySchema,
 } from './analytics.schemas.js';
+import { type ExportClientsQuery, exportClientsQuerySchema } from '../clients/clients.schemas.js';
+import { exportClientsCsv } from '../clients/clients.service.js';
 import {
   exportAppointmentsCsv,
+  exportPaymentsCsv,
+  getAnalyticsCrm,
   getAnalyticsHeatmap,
   getAnalyticsMasters,
   getAnalyticsServices,
@@ -25,7 +28,7 @@ analyticsRouter.use(authenticate);
 // MASTER own summary (ungated by featureAnalytics, forced to actor.userId)
 analyticsRouter.get(
   '/me/summary',
-  requireRole(Role.OWNER, Role.MASTER),
+  requirePermission('reports.personal'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
     const actor = getAuthActor(req);
@@ -40,7 +43,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/summary',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -53,7 +56,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/timeseries',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsTimeseriesQuerySchema }),
   async (req, res) => {
@@ -66,7 +69,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/services',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -79,7 +82,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/masters',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -92,7 +95,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/heatmap',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -103,12 +106,25 @@ analyticsRouter.get(
   },
 );
 
+analyticsRouter.get(
+  '/crm',
+  requirePermission('reports.read'),
+  requireFeature('analytics'),
+  validate({ query: analyticsRangeQuerySchema }),
+  async (req, res) => {
+    const actor = getAuthActor(req);
+    const query = getValidatedQuery<AnalyticsRangeQuery>(req);
+    const data = await getAnalyticsCrm(actor.companyId, query);
+    res.status(200).json({ data });
+  },
+);
+
 export const exportRouter = Router();
 exportRouter.use(authenticate);
 
 exportRouter.get(
   '/appointments.csv',
-  requireRole(Role.OWNER),
+  requirePermission('reports.export'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
     const actor = getAuthActor(req);
@@ -118,6 +134,38 @@ exportRouter.get(
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="appointments-${query.from}-to-${query.to}.csv"`,
+    );
+    res.status(200).send(csv);
+  },
+);
+
+exportRouter.get(
+  '/clients.csv',
+  requirePermission('reports.export'),
+  validate({ query: exportClientsQuerySchema }),
+  async (req, res) => {
+    const actor = getAuthActor(req);
+    const query = getValidatedQuery<ExportClientsQuery>(req);
+    const csv = await exportClientsCsv(actor, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="clients.csv"');
+    res.status(200).send(csv);
+  },
+);
+
+exportRouter.get(
+  '/payments.csv',
+  requirePermission('reports.export'),
+  requireFeature('analytics'),
+  validate({ query: analyticsRangeQuerySchema }),
+  async (req, res) => {
+    const actor = getAuthActor(req);
+    const query = getValidatedQuery<AnalyticsRangeQuery>(req);
+    const csv = await exportPaymentsCsv(actor.companyId, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="payments-${query.from}-to-${query.to}.csv"`,
     );
     res.status(200).send(csv);
   },

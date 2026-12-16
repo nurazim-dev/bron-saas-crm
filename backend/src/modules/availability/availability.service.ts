@@ -1,6 +1,8 @@
+import { resolveServiceSelection } from '../appointments/service-selection.js';
+import { ACTIVE_SLOT_STATUSES } from '../appointments/status-transitions.js';
 import {
-  AppointmentStatus,
   Role,
+  type AppointmentStatus,
   type Company,
   type Service,
   type User,
@@ -12,6 +14,7 @@ import {
   epochMsToUtcDate,
   getIsoWeekdayOfLocalDate,
   getTodayLocalDate,
+  getLocalDayBoundsUtc,
   localDateTimeToUtc,
   utcToLocalParts,
 } from '../../lib/datetime.js';
@@ -34,10 +37,7 @@ export interface AvailabilityResultDto {
   slots: AvailableSlotDto[];
 }
 
-const BLOCKING_STATUSES: AppointmentStatus[] = [
-  AppointmentStatus.SCHEDULED,
-  AppointmentStatus.COMPLETED,
-];
+const BLOCKING_STATUSES: AppointmentStatus[] = [...ACTIVE_SLOT_STATUSES];
 
 /**
  * Shared BR-4 availability engine used by both staff (`/api/v1/availability`)
@@ -72,12 +72,11 @@ export async function computeAvailableSlotsForDate(
 
   // 2. Take the master's WorkingHours row for the ISO weekday of that local date; none -> no slots
   const dayOfWeek = getIsoWeekdayOfLocalDate(date, company.timezone);
-  const workingHours = await db.workingHours.findUnique({
+  const workingHours = await db.workingHours.findFirst({
     where: {
-      userId_dayOfWeek: {
-        userId: master.id,
-        dayOfWeek,
-      },
+      userId: master.id,
+      user: { companyId: company.id },
+      dayOfWeek,
     },
   });
 
@@ -98,6 +97,7 @@ export async function computeAvailableSlotsForDate(
   const durationMs = service.durationMin * 60_000;
   const stepMs = company.slotIntervalMin * 60_000;
   const minAllowedStartMs = now.getTime() + company.minLeadTimeMin * 60_000;
+  const maxAllowedStartMs = now.getTime() + company.maxAdvanceDays * 24 * 60 * 60_000;
 
   if (workStartMs + durationMs > workEndMs) {
     return {
@@ -108,36 +108,34 @@ export async function computeAvailableSlotsForDate(
   }
 
   // 4. Load the master's blocking appointments and TimeOff rows overlapping that window
-  const [blockingAppointments, timeOffs] = await Promise.all([
-    db.appointment.findMany({
-      where: {
-        companyId: company.id,
-        masterId: master.id,
-        deletedAt: null,
-        status: { in: BLOCKING_STATUSES },
-        startAt: { lt: workEndUtc },
-        endAt: { gt: workStartUtc },
-      },
-      select: {
-        startAt: true,
-        endAt: true,
-      },
-      orderBy: { startAt: 'asc' },
-    }),
-    db.timeOff.findMany({
-      where: {
-        companyId: company.id,
-        userId: master.id,
-        startAt: { lt: workEndUtc },
-        endAt: { gt: workStartUtc },
-      },
-      select: {
-        startAt: true,
-        endAt: true,
-      },
-    }),
-  ]);
-
+  // A transaction owns a single pg connection; execute its queries sequentially.
+  const blockingAppointments = await db.appointment.findMany({
+    where: {
+      companyId: company.id,
+      masterId: master.id,
+      deletedAt: null,
+      status: { in: BLOCKING_STATUSES },
+      startAt: { lt: workEndUtc },
+      endAt: { gt: workStartUtc },
+    },
+    select: {
+      startAt: true,
+      endAt: true,
+    },
+    orderBy: { startAt: 'asc' },
+  });
+  const timeOffs = await db.timeOff.findMany({
+    where: {
+      companyId: company.id,
+      userId: master.id,
+      startAt: { lt: workEndUtc },
+      endAt: { gt: workStartUtc },
+    },
+    select: {
+      startAt: true,
+      endAt: true,
+    },
+  });
   const breakStartMs = workingHours.breakStart
     ? localDateTimeToUtc(date, workingHours.breakStart, company.timezone).getTime()
     : null;
@@ -153,6 +151,7 @@ export async function computeAvailableSlotsForDate(
     candidateStartMs + durationMs <= workEndMs;
     candidateStartMs += stepMs
   ) {
+    if (candidateStartMs > maxAllowedStartMs) break;
     if (candidateStartMs < minAllowedStartMs) {
       continue;
     }
@@ -241,12 +240,11 @@ export async function assertPublicSlotValidForSchedule(
     );
   }
 
-  const workingHours = await db.workingHours.findUnique({
+  const workingHours = await db.workingHours.findFirst({
     where: {
-      userId_dayOfWeek: {
-        userId: master.id,
-        dayOfWeek: localParts.dayOfWeek,
-      },
+      userId: master.id,
+      user: { companyId: company.id },
+      dayOfWeek: localParts.dayOfWeek,
     },
   });
 
@@ -304,20 +302,19 @@ export async function getStaffAvailabilityForActor(
   actor: AuthenticatedActor,
   query: GetAvailabilityQuery,
 ): Promise<AvailabilityResultDto> {
+  if (query.branchId && actor.role !== Role.OWNER)
+    throw new AppError('NOT_FOUND', 404, 'Branch not found');
   // Phase 5 Task 1: MASTER only for self (another master's ID returns 404 per BR-5)
   if (actor.role === Role.MASTER && query.masterId !== actor.userId) {
     throw new AppError('NOT_FOUND', 404, 'Master not found');
   }
 
-  const [company, master, service] = await Promise.all([
+  const [company, master] = await Promise.all([
     prisma.company.findUnique({
       where: { id: actor.companyId },
     }),
     prisma.user.findFirst({
       where: { id: query.masterId, companyId: actor.companyId },
-    }),
-    prisma.service.findFirst({
-      where: { id: query.serviceId, companyId: actor.companyId },
     }),
   ]);
 
@@ -327,9 +324,6 @@ export async function getStaffAvailabilityForActor(
   if (!master) {
     throw new AppError('NOT_FOUND', 404, 'Master not found');
   }
-  if (!service) {
-    throw new AppError('NOT_FOUND', 404, 'Service not found');
-  }
 
   if (!master.isActive || !master.isBookable) {
     throw new AppError('VALIDATION_ERROR', 400, 'Selected master is not active or not bookable', [
@@ -337,34 +331,107 @@ export async function getStaffAvailabilityForActor(
     ]);
   }
 
-  if (!service.isActive) {
-    throw new AppError('VALIDATION_ERROR', 400, 'Selected service is not active', [
-      { path: 'serviceId', message: 'Selected service is not active' },
-    ]);
-  }
-
-  const link = await prisma.masterService.findUnique({
-    where: {
-      userId_serviceId: {
-        userId: master.id,
-        serviceId: service.id,
-      },
-    },
-  });
-
-  if (!link) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      400,
-      'Selected master does not provide the selected service',
-      [{ path: 'serviceId', message: 'Selected master does not provide the selected service' }],
+  const selection = await resolveServiceSelection(
+    prisma,
+    actor.companyId,
+    query.serviceId,
+    query.serviceIds,
+    master.id,
+    query.packageId,
+  );
+  if (query.branchId) {
+    return computeBranchAvailability(
+      prisma,
+      company,
+      query.branchId,
+      master.id,
+      selection.services.map((s) => s.id),
+      selection.service,
+      query.date,
     );
   }
-
   return computeAvailableSlotsForDate(prisma, {
     company,
-    service,
+    service: selection.service,
     master,
     date: query.date,
   });
+}
+
+// A branch day may intersect more than one company-local day. Keep the master's
+// grid anchored to the original schedule, then intersect full visits in UTC.
+export async function computeBranchAvailability(
+  db: DbClient,
+  company: Company,
+  branchId: string,
+  masterId: string,
+  serviceIds: string[],
+  service: Pick<Service, 'id' | 'durationMin'>,
+  date: string,
+): Promise<AvailabilityResultDto> {
+  const companyId = company.id;
+  const branch = await db.branch.findFirst({
+    where: {
+      id: branchId,
+      companyId,
+      archivedAt: null,
+      isPrimary: false,
+      staff: {
+        some: {
+          companyId,
+          userId: masterId,
+          user: { companyId, deletedAt: null, isActive: true, isBookable: true },
+        },
+      },
+    },
+    select: {
+      timezone: true,
+      closedDates: true,
+      services: {
+        where: { companyId, serviceId: { in: serviceIds } },
+        select: { serviceId: true },
+      },
+      hours: { where: { companyId }, select: { dayOfWeek: true, startMin: true, endMin: true } },
+    },
+  });
+  if (!branch || branch.services.length !== serviceIds.length)
+    throw new AppError('NOT_FOUND', 404, 'Branch selection not found');
+  const { timezone } = branch;
+  const result: AvailabilityResultDto = { date, timezone, slots: [] };
+  if (branch.closedDates.includes(date)) return result;
+  const day = getIsoWeekdayOfLocalDate(date, timezone);
+  const { startUtc, endUtc } = getLocalDayBoundsUtc(date, timezone);
+  const boundary = (minutes: number) =>
+    minutes === 1440
+      ? endUtc.getTime()
+      : localDateTimeToUtc(
+          date,
+          String(Math.floor(minutes / 60)).padStart(2, '0') +
+            ':' +
+            String(minutes % 60).padStart(2, '0'),
+          timezone,
+        ).getTime();
+  const windows = branch.hours
+    .filter((h) => h.dayOfWeek === day)
+    .map((h) => ({ start: boundary(h.startMin), end: boundary(h.endMin) }));
+  if (!windows.length) return result;
+  const now = clockNow();
+  const first = utcToLocalParts(startUtc, company.timezone).date;
+  const last = utcToLocalParts(addDurationMsUtc(endUtc, -1), company.timezone).date;
+  for (let local = first; local <= last; local = addDaysToLocalDate(local, 1, company.timezone)) {
+    const candidates = await computeAvailableSlotsForDate(db, {
+      company,
+      master: { id: masterId },
+      service,
+      date: local,
+      now,
+    });
+    for (const slot of candidates.slots) {
+      const instant = utcToLocalParts(slot.startAt, timezone);
+      const start = instant.dateTime.toMillis();
+      if (windows.some((w) => start >= w.start && start + service.durationMin * 60_000 <= w.end))
+        result.slots.push({ startAt: slot.startAt, label: instant.time });
+    }
+  }
+  return result;
 }

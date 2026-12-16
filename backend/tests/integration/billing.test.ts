@@ -11,6 +11,7 @@ import { prisma } from '../../src/lib/prisma.js';
 import {
   adjustSubscription,
   assertPlanFeature,
+  cancelPendingPaymentClaim,
   confirmPayment,
   recordOfflinePayment,
   rejectPayment,
@@ -93,7 +94,8 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
     const platformBody = platformRes.body as {
       data: { plans: Array<{ code: string }>; registrationOpen: boolean };
     };
-    expect(platformBody.data.plans.map((p) => p.code)).toEqual(['START', 'BUSINESS', 'PRO']);
+    expect(platformBody.data.plans.map((p) => p.code)).toEqual(['FREE', 'BUSINESS', 'PRO']);
+    expect(platformBody.data).toMatchObject({ trialDays: overview.subscription.daysLeft });
     expect(platformBody.data.registrationOpen).toBe(true);
 
     // Close registration
@@ -176,7 +178,7 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
     for (const reqPromise of lockedChecks) {
       const res = await reqPromise;
       expect(res.status).toBe(402);
-      expect((res.body as { error: { code: string } }).error.code).toBe('SUBSCRIPTION_REQUIRED');
+      expect((res.body as { error: { code: string } }).error.code).toBe('SUBSCRIPTION_LOCKED');
     }
 
     // GET routes keep working
@@ -191,7 +193,7 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
       .set('Authorization', `Bearer ${lockedToken}`);
     expect(readAll.status).toBe(200);
 
-    const plans = await prisma.plan.findMany({ where: { code: 'START' } });
+    const plans = await prisma.plan.findMany({ where: { code: 'BUSINESS' } });
     const claimRes = await request(app)
       .post('/api/v1/billing/payments')
       .set('Authorization', `Bearer ${lockedToken}`)
@@ -362,6 +364,42 @@ describe('Billing Core (Phase 14 / BR-19)', () => {
     expect(offline.status).toBe(PaymentStatus.CONFIRMED);
   });
 
+  it('records one decision when a cancellation races with approval', async () => {
+    const owner = await registerOwner('race@example.test', 'Concurrent decisions');
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { code: 'PRO' } });
+    const claim = await request(app)
+      .post('/api/v1/billing/payments')
+      .set('Authorization', 'Bearer ' + owner.accessToken)
+      .send({ planId: plan.id, months: 1, method: 'CASH' })
+      .expect(201);
+    const id = (claim.body as { data: { id: string } }).data.id;
+    const [first, second] = await Promise.allSettled([
+      confirmPayment(id, null),
+      cancelPendingPaymentClaim(owner.company.id, owner.user.id, id),
+    ]);
+    const results = [first, second];
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { code: 'ALREADY_REVIEWED', httpStatus: 409 },
+    });
+    const stored = await prisma.subscriptionPayment.findFirstOrThrow({
+      where: { id, companyId: owner.company.id },
+    });
+    expect(stored.status).toBe(first.status === 'fulfilled' ? 'CONFIRMED' : 'CANCELLED');
+    const subscription = await prisma.subscription.findUniqueOrThrow({
+      where: { companyId: owner.company.id },
+    });
+    expect(subscription.planId === plan.id).toBe(first.status === 'fulfilled');
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          companyId: owner.company.id,
+          entityId: id,
+          action: 'billing.payment_claim_cancel',
+        },
+      }),
+    ).toBe(second.status === 'fulfilled' ? 1 : 0);
+  });
   it('syncs subscription status and enqueues deduplicated billing notifications via worker jobs', async () => {
     const clock = new FakeClock(new Date('2026-11-01T10:00:00.000Z'));
     setClock(clock);

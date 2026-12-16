@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import {
+  assertOptionalPlanFeature,
   assertPlanFeature,
   assertWritableSubscription,
   type PlanFeatureKey,
@@ -28,7 +29,7 @@ export function isBillingWriteAllowlisted(method: string, originalUrl: string): 
 }
 
 /**
- * Blocks mutating staff requests with 402 SUBSCRIPTION_REQUIRED when the company is LOCKED,
+ * Blocks mutating staff requests with 402 SUBSCRIPTION_LOCKED when the company is LOCKED,
  * unless the route is on the BR-19 allowlist.
  */
 export const requireWritableSubscription: RequestHandler = async (req, _res, next) => {
@@ -46,6 +47,14 @@ export function requireFeature(feature: PlanFeatureKey): RequestHandler {
   return async (req, _res, next) => {
     const actor = getAuthActor(req);
     await assertPlanFeature(actor.companyId, feature);
+    next();
+  };
+}
+
+export function requireFeatureIfSubscribed(feature: PlanFeatureKey): RequestHandler {
+  return async (req, _res, next) => {
+    const actor = getAuthActor(req);
+    await assertOptionalPlanFeature(actor.companyId, feature);
     next();
   };
 }

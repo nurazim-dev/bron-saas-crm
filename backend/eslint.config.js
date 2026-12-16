@@ -61,6 +61,24 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/modules/**/*.service.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['express'],
+          patterns: ['**/middleware/**', '**/*.controller.js', '**/*.routes.js'],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/modules/**/*.controller.ts', 'src/modules/**/*.routes.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['**/lib/prisma.js', '@prisma/client'] }],
+    },
+  },
+  {
     files: ['**/*.js'],
     ...tseslint.configs.disableTypeChecked,
   },

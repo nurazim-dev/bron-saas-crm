@@ -1,7 +1,19 @@
+import { bookingRequest, previousBooking, retryConflict } from '../appointments/booking-retry.js';
+import { telegramStartLink } from '../notifications/telegram-contract.js';
+import {
+  resolveServiceSelection,
+  snapshotServices,
+  type ServiceSelectionResult,
+} from '../appointments/service-selection.js';
+import {
+  ACTIVE_SLOT_STATUSES,
+  UPCOMING_ACTIVE_STATUSES,
+} from '../appointments/status-transitions.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AppointmentSource,
   AppointmentStatus,
+  type Appointment,
   PrepaymentStatus,
   Role,
   type BusinessType,
@@ -19,7 +31,8 @@ import {
 } from '../../lib/datetime.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { isExclusionConstraintError } from '../../middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../lib/database-errors.js';
+import { assertWithinMonthlyAppointmentLimit } from '../billing/billing.service.js';
 import {
   assertNoSlotOverlap,
   lockMastersForUpdate,
@@ -52,9 +65,16 @@ export interface PublicCompanySummaryDto {
   businessType: BusinessType;
   phone: string | null;
   address: string | null;
+  description: string | null;
+  brandColor: string | null;
+  customDomain: string | null;
+  instagramUrl: string | null;
+  defaultLocale: string;
   timezone: string;
   currency: string;
   bookingEnabled: boolean;
+  clientCancelMinHours: number;
+  allowClientReschedule: boolean;
   maxAdvanceDays: number;
 }
 
@@ -68,15 +88,52 @@ export interface PublicServiceDto {
   prepaymentAmount: string | null;
 }
 
+export interface PublicServicePackageDto {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string;
+  catalogTotalPrice: string;
+  totalDurationMin: number;
+  serviceIds: string[];
+  items: Array<{
+    serviceId: string;
+    name: string;
+    durationMin: number;
+    price: string;
+  }>;
+  requiresPrepayment: boolean;
+  prepaymentAmount: string | null;
+}
+
+export interface PublicMasterServiceOverrideDto {
+  serviceId: string;
+  price: string;
+  durationMin: number;
+}
+
 export interface PublicMasterDto {
   id: string;
   name: string;
   serviceIds: string[];
+  serviceOverrides: PublicMasterServiceOverrideDto[];
+  biography: string;
+  specialties: string;
+  experienceYears: number | null;
+  portfolio: {
+    id: string;
+    kind: string;
+    caption: string;
+    isCover: boolean;
+    url: string;
+    posterUrl: string;
+  }[];
 }
 
 export interface PublicCompanyProfileDto {
   company: PublicCompanySummaryDto;
   services: PublicServiceDto[];
+  packages: PublicServicePackageDto[];
   masters: PublicMasterDto[];
 }
 
@@ -105,7 +162,12 @@ export interface PublicBookedAppointmentDto {
 export interface PublicCreateAppointmentResultDto {
   appointment: PublicBookedAppointmentDto;
   manageUrl: string;
+  telegramBotUrl: string | null;
   prepayment: PublicPrepaymentBlock | null;
+}
+
+function buildClientTelegramBotUrl(manageToken: string) {
+  return telegramStartLink('client_' + manageToken);
 }
 
 function isAnyMasterChoice(
@@ -138,43 +200,29 @@ async function resolveEnabledCompanyBySlug(db: DbClient, slug: string): Promise<
   return company;
 }
 
-async function resolveActiveService(
+async function resolveActiveSelection(
   db: DbClient,
   companyId: string,
-  serviceId: string,
-): Promise<Service> {
-  const service = await db.service.findFirst({
-    where: { id: serviceId, companyId },
-  });
-
-  if (!service) {
-    throw new AppError('NOT_FOUND', 404, 'Service not found');
-  }
-
-  if (!service.isActive) {
-    throw new AppError('VALIDATION_ERROR', 400, 'Selected service is not active', [
-      { path: 'serviceId', message: 'Selected service is not active' },
-    ]);
-  }
-
-  return service;
+  serviceId: string | undefined,
+  serviceIds?: string[],
+  packageId?: string,
+): Promise<ServiceSelectionResult> {
+  return resolveServiceSelection(db, companyId, serviceId, serviceIds, undefined, packageId);
 }
 
-async function resolveCandidateMastersForService(
+async function resolveCandidateMastersForServices(
   db: DbClient,
   companyId: string,
-  serviceId: string,
+  requiredServiceIds: string[],
 ): Promise<User[]> {
   return db.user.findMany({
     where: {
       companyId,
       isActive: true,
       isBookable: true,
-      services: {
-        some: {
-          serviceId,
-        },
-      },
+      AND: requiredServiceIds.map((id) => ({
+        services: { some: { serviceId: id } },
+      })),
       workingHours: {
         some: {},
       },
@@ -189,22 +237,22 @@ async function resolveBookableMasterAndService(
   db: DbClient,
   companyId: string,
   masterId: string,
-  serviceId: string,
-): Promise<{ master: User; service: Service }> {
-  const [master, service] = await Promise.all([
-    db.user.findFirst({
-      where: { id: masterId, companyId },
-    }),
-    db.service.findFirst({
-      where: { id: serviceId, companyId },
-    }),
-  ]);
-
+  serviceId: string | undefined,
+  serviceIds?: string[],
+  packageId?: string,
+  forBooking = false,
+): Promise<{
+  master: User;
+  service: Service;
+  services: Service[];
+  packageRef: { id: string; name: string } | null;
+}> {
+  // A transaction owns a single pg connection; execute its queries sequentially.
+  const master = await db.user.findFirst({
+    where: { id: masterId, companyId },
+  });
   if (!master) {
     throw new AppError('NOT_FOUND', 404, 'Master not found');
-  }
-  if (!service) {
-    throw new AppError('NOT_FOUND', 404, 'Service not found');
   }
 
   if (!master.isActive || !master.isBookable) {
@@ -213,31 +261,18 @@ async function resolveBookableMasterAndService(
     ]);
   }
 
-  if (!service.isActive) {
-    throw new AppError('VALIDATION_ERROR', 400, 'Selected service is not active', [
-      { path: 'serviceId', message: 'Selected service is not active' },
-    ]);
-  }
-
-  const link = await db.masterService.findUnique({
-    where: {
-      userId_serviceId: {
-        userId: master.id,
-        serviceId: service.id,
-      },
-    },
-  });
-
-  if (!link) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      400,
-      'Selected master does not provide the selected service',
-      [{ path: 'serviceId', message: 'Selected master does not provide the selected service' }],
-    );
-  }
-
-  return { master, service };
+  return {
+    master,
+    ...(await resolveServiceSelection(
+      db,
+      companyId,
+      serviceId,
+      serviceIds,
+      masterId,
+      packageId,
+      forBooking,
+    )),
+  };
 }
 
 export async function getPublicCompanyProfileBySlug(
@@ -245,11 +280,38 @@ export async function getPublicCompanyProfileBySlug(
 ): Promise<PublicCompanyProfileDto> {
   const company = await resolveEnabledCompanyBySlug(prisma, slug);
 
-  const [activeServices, candidateUsers, sub] = await Promise.all([
+  const [activeServices, activePackages, candidateUsers, sub] = await Promise.all([
     prisma.service.findMany({
       where: {
         companyId: company.id,
         isActive: true,
+      },
+      orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+    }),
+    prisma.servicePackage.findMany({
+      where: {
+        companyId: company.id,
+        isActive: true,
+      },
+      include: {
+        items: {
+          orderBy: { position: 'asc' },
+          include: {
+            service: {
+              select: {
+                id: true,
+                name: true,
+                durationMin: true,
+                price: true,
+                requiresPrepayment: true,
+                prepaymentMode: true,
+                prepaymentValue: true,
+                isActive: true,
+                deletedAt: true,
+              },
+            },
+          },
+        },
       },
       orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
     }),
@@ -258,21 +320,27 @@ export async function getPublicCompanyProfileBySlug(
         companyId: company.id,
         isActive: true,
         isBookable: true,
+        workingHours: { some: {} },
       },
       include: {
+        portfolio: {
+          where: { companyId: company.id, status: 'READY' },
+          select: { id: true, kind: true, caption: true, isCover: true },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+        },
         services: {
+          where: { service: { companyId: company.id } },
           include: {
             service: {
               select: {
                 id: true,
+                price: true,
+                durationMin: true,
                 isActive: true,
                 deletedAt: true,
               },
             },
           },
-        },
-        workingHours: {
-          select: { id: true },
         },
       },
       orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
@@ -289,26 +357,106 @@ export async function getPublicCompanyProfileBySlug(
   // Only entities that are actually bookable: master has >= 1 active service and >= 1 working-hours row
   const bookableMasters: PublicMasterDto[] = [];
   for (const user of candidateUsers) {
-    if (user.workingHours.length === 0) {
-      continue;
-    }
-    const assignedActiveServiceIds = user.services
-      .filter(
-        (ms) =>
-          ms.service.deletedAt === null &&
-          ms.service.isActive &&
-          activeServiceIdSet.has(ms.serviceId),
-      )
-      .map((ms) => ms.serviceId);
+    const assignedActiveLinks = user.services.filter(
+      (ms) =>
+        ms.service.deletedAt === null &&
+        ms.service.isActive &&
+        activeServiceIdSet.has(ms.serviceId),
+    );
+    const assignedActiveServiceIds = assignedActiveLinks.map((ms) => ms.serviceId);
 
     if (assignedActiveServiceIds.length === 0) {
       continue;
     }
 
+    const serviceOverrides: PublicMasterServiceOverrideDto[] = assignedActiveLinks
+      .filter((ms) => ms.customPrice !== null || ms.customDurationMin !== null)
+      .map((ms) => ({
+        serviceId: ms.serviceId,
+        price: (ms.customPrice ?? ms.service.price).toFixed(2),
+        durationMin: ms.customDurationMin ?? ms.service.durationMin,
+      }));
+
     bookableMasters.push({
       id: user.id,
       name: user.name,
       serviceIds: assignedActiveServiceIds,
+      serviceOverrides,
+
+      biography: user.biography,
+      specialties: user.specialties,
+      experienceYears: user.experienceYears,
+      portfolio: user.portfolio.map((item) => {
+        const url = `/api/v1/public/companies/${company.slug}/masters/${user.id}/media/${item.id}`;
+        return { ...item, url, posterUrl: `${url}?poster=1` };
+      }),
+    });
+  }
+
+  const masterServiceSets = bookableMasters.map((m) => new Set(m.serviceIds));
+  const publicPackages: PublicServicePackageDto[] = [];
+
+  for (const pkg of activePackages) {
+    const validItems = pkg.items.filter(
+      (item) =>
+        item.service.deletedAt === null &&
+        item.service.isActive &&
+        activeServiceIdSet.has(item.serviceId),
+    );
+    if (validItems.length < 2 || validItems.length !== pkg.items.length) {
+      continue;
+    }
+    const pkgServiceIds = validItems.map((item) => item.serviceId);
+    const hasProvidingMaster = masterServiceSets.some((set) =>
+      pkgServiceIds.every((id) => set.has(id)),
+    );
+    if (!hasProvidingMaster) {
+      continue;
+    }
+
+    const catalogTotal = validItems.reduce((sum, item) => sum + Number(item.service.price), 0);
+    const totalDurationMin = validItems.reduce((sum, item) => sum + item.service.durationMin, 0);
+    if (totalDurationMin > 720) {
+      continue;
+    }
+
+    let rawPrepayment = 0;
+    if (planHasPrepayment) {
+      for (const item of validItems) {
+        if (
+          item.service.requiresPrepayment &&
+          item.service.prepaymentMode &&
+          item.service.prepaymentValue
+        ) {
+          rawPrepayment += Number(
+            computePrepaymentAmount(
+              item.service.price,
+              item.service.prepaymentMode,
+              item.service.prepaymentValue,
+            ),
+          );
+        }
+      }
+    }
+    const pkgPriceNum = Number(pkg.price);
+    const cappedPrepay = Math.min(rawPrepayment, pkgPriceNum);
+
+    publicPackages.push({
+      id: pkg.id,
+      name: pkg.name,
+      description: pkg.description,
+      price: pkg.price.toFixed(2),
+      catalogTotalPrice: catalogTotal.toFixed(2),
+      totalDurationMin,
+      serviceIds: pkgServiceIds,
+      items: validItems.map((item) => ({
+        serviceId: item.serviceId,
+        name: item.service.name,
+        durationMin: item.service.durationMin,
+        price: item.service.price.toFixed(2),
+      })),
+      requiresPrepayment: cappedPrepay > 0,
+      prepaymentAmount: cappedPrepay > 0 ? cappedPrepay.toFixed(2) : null,
     });
   }
 
@@ -319,9 +467,16 @@ export async function getPublicCompanyProfileBySlug(
       businessType: company.businessType,
       phone: company.phone,
       address: company.address,
+      description: company.description,
+      brandColor: company.brandColor,
+      customDomain: company.customDomain,
+      instagramUrl: company.instagramUrl,
+      defaultLocale: company.defaultLocale,
       timezone: company.timezone,
       currency: company.currency,
       bookingEnabled: company.publicBookingEnabled,
+      clientCancelMinHours: company.clientCancelMinHours,
+      allowClientReschedule: company.allowClientReschedule,
       maxAdvanceDays: company.maxAdvanceDays,
     },
     services: activeServices.map((s) => {
@@ -344,8 +499,23 @@ export async function getPublicCompanyProfileBySlug(
         prepaymentAmount: prepAmount,
       };
     }),
+    packages: publicPackages,
     masters: bookableMasters,
   };
+}
+
+export async function getPublicCompanyProfileByDomain(
+  domain: string,
+): Promise<PublicCompanyProfileDto> {
+  const normalized = domain.trim().toLowerCase();
+  const company = await prisma.company.findFirst({
+    where: { customDomain: normalized },
+    select: { slug: true },
+  });
+  if (!company) {
+    throw new AppError('NOT_FOUND', 404, 'Company not found for custom domain');
+  }
+  return getPublicCompanyProfileBySlug(company.slug);
 }
 
 export async function getPublicAvailabilityBySlug(
@@ -355,8 +525,18 @@ export async function getPublicAvailabilityBySlug(
   const company = await resolveEnabledCompanyBySlug(prisma, slug);
 
   if (isAnyMasterChoice(query.masterId)) {
-    const service = await resolveActiveService(prisma, company.id, query.serviceId);
-    const candidates = await resolveCandidateMastersForService(prisma, company.id, service.id);
+    const selection = await resolveActiveSelection(
+      prisma,
+      company.id,
+      query.serviceId,
+      query.serviceIds,
+      query.packageId,
+    );
+    const candidates = await resolveCandidateMastersForServices(
+      prisma,
+      company.id,
+      selection.services.map((s) => s.id),
+    );
 
     if (candidates.length === 0) {
       return {
@@ -368,15 +548,23 @@ export async function getPublicAvailabilityBySlug(
 
     const currentNow = clockNow();
     const perMasterResults = await Promise.all(
-      candidates.map((master) =>
-        computeAvailableSlotsForDate(prisma, {
+      candidates.map(async (master) => {
+        const masterSelection = await resolveServiceSelection(
+          prisma,
+          company.id,
+          query.serviceId,
+          query.serviceIds,
+          master.id,
+          query.packageId,
+        );
+        return computeAvailableSlotsForDate(prisma, {
           company,
-          service,
+          service: masterSelection.service,
           master,
           date: query.date,
           now: currentNow,
-        }),
-      ),
+        });
+      }),
     );
 
     const slotByStartAt = new Map<string, AvailableSlotDto>();
@@ -404,6 +592,8 @@ export async function getPublicAvailabilityBySlug(
     company.id,
     query.masterId,
     query.serviceId,
+    query.serviceIds,
+    query.packageId,
   );
 
   return computeAvailableSlotsForDate(prisma, {
@@ -414,25 +604,88 @@ export async function getPublicAvailabilityBySlug(
   });
 }
 
+function publicBookingResult(
+  created: Appointment,
+  company: Company,
+  master: Pick<User, 'id' | 'name'>,
+  service: Pick<Service, 'name' | 'durationMin'>,
+): PublicCreateAppointmentResultDto {
+  return {
+    manageUrl: `${env.APP_URL}/manage/${created.manageToken}`,
+    telegramBotUrl: buildClientTelegramBotUrl(created.manageToken),
+    prepayment: buildPublicPrepaymentBlock(created, company, service.name),
+    appointment: {
+      id: created.id,
+      startAt: created.startAt.toISOString(),
+      endAt: created.endAt.toISOString(),
+      status: created.status,
+      service: {
+        name: service.name,
+        durationMin: service.durationMin,
+        price: created.price.toFixed(2),
+      },
+      master: {
+        id: master.id,
+        name: master.name,
+      },
+      company: {
+        name: company.name,
+        address: company.address,
+        phone: company.phone,
+        timezone: company.timezone,
+      },
+    },
+  };
+}
+
 async function bookSingleMasterInTransaction(
   slug: string,
   masterId: string,
   input: CreatePublicAppointmentBody,
   clientNote: string | null,
+  request: ReturnType<typeof bookingRequest>,
 ): Promise<PublicCreateAppointmentResultDto> {
   try {
     return await prisma.$transaction(async (tx: TransactionClient) => {
       // BR-12: Lock strictly ONE master at a time inside the transaction
-      await lockMastersForUpdate(tx, [masterId]);
-
       const company = await resolveEnabledCompanyBySlug(tx, slug);
-      const { master, service } = await resolveBookableMasterAndService(
+      const previous = await previousBooking(tx, company.id, request);
+      if (previous) {
+        const row = await tx.appointment.findFirst({
+          where: {
+            id: previous,
+            companyId: company.id,
+            source: AppointmentSource.ONLINE,
+            startAt: input.startAt,
+            clientPhone: input.clientPhone,
+          },
+          include: {
+            master: { select: { id: true, name: true } },
+            items: { where: { companyId: company.id }, orderBy: { position: 'asc' } },
+          },
+        });
+        if (!row || !row.items.length) throw retryConflict();
+        const name = row.packageName ?? row.items.map((i) => i.name).join(' + ');
+        return publicBookingResult(row, company, row.master, {
+          name,
+          durationMin: (row.endAt.getTime() - row.startAt.getTime()) / 60000,
+        });
+      }
+      await assertWithinMonthlyAppointmentLimit(company.id, input.startAt, 1, tx);
+      await lockMastersForUpdate(tx, company.id, [masterId]);
+      const { master, service, services, packageRef } = await resolveBookableMasterAndService(
         tx,
         company.id,
         masterId,
         input.serviceId,
+        input.serviceIds,
+        input.packageId,
+        true,
       );
 
+      if (input.maxPrice !== undefined && service.price.greaterThan(input.maxPrice)) {
+        throw new AppError('PRICE_CHANGED', 409, 'Booking price has changed');
+      }
       const currentNow = clockNow();
 
       // 1. Validate schedule, grid, lead time, and max advance (422 SLOT_NOT_AVAILABLE on violation)
@@ -469,12 +722,12 @@ async function bookSingleMasterInTransaction(
         );
       }
 
-      // 4. BR-3 per-phone limit: at most 3 upcoming SCHEDULED appointments per phone per company
+      // 4. BR-3 per-phone limit: at most 3 upcoming active appointments per phone per company
       const upcomingForPhone = await tx.appointment.count({
         where: {
           companyId: company.id,
           clientPhone: input.clientPhone,
-          status: AppointmentStatus.SCHEDULED,
+          status: { in: [...UPCOMING_ACTIVE_STATUSES] },
           startAt: { gte: currentNow },
         },
       });
@@ -493,7 +746,6 @@ async function bookSingleMasterInTransaction(
         phone: input.clientPhone,
         overwriteName: false,
         currentTime: currentNow,
-        locale: input.locale ?? company.defaultLocale,
       });
 
       if (client.isBlocked) {
@@ -503,6 +755,13 @@ async function bookSingleMasterInTransaction(
           'Online booking is not available for this phone number. Please contact the business.',
         );
       }
+
+      // Language belongs to the public booking flow. Staff CRM upserts must
+      // preserve the existing preference. This write rolls back with booking.
+      await tx.client.update({
+        where: { id: client.id, companyId: company.id },
+        data: { locale: input.locale ?? company.defaultLocale },
+      });
 
       const sub = await tx.subscription.findUnique({
         where: { companyId: company.id },
@@ -532,6 +791,9 @@ async function bookSingleMasterInTransaction(
           companyId: company.id,
           masterId: master.id,
           serviceId: service.id,
+          packageId: packageRef?.id ?? null,
+          packageName: packageRef?.name ?? null,
+          items: { create: snapshotServices(services) },
           clientId: client.id,
           clientName: input.clientName,
           clientPhone: input.clientPhone,
@@ -542,6 +804,7 @@ async function bookSingleMasterInTransaction(
           price: service.price,
           status: AppointmentStatus.SCHEDULED,
           source: AppointmentSource.ONLINE,
+          ...request,
           manageToken,
           clientLocale: input.locale ?? company.defaultLocale,
           consentAcceptedAt: currentNow,
@@ -615,31 +878,7 @@ async function bookSingleMasterInTransaction(
         currentNow,
       });
 
-      return {
-        manageUrl: `${env.APP_URL}/manage/${created.manageToken}`,
-        prepayment: buildPublicPrepaymentBlock(created, company, service.name),
-        appointment: {
-          id: created.id,
-          startAt: created.startAt.toISOString(),
-          endAt: created.endAt.toISOString(),
-          status: created.status,
-          service: {
-            name: service.name,
-            durationMin: service.durationMin,
-            price: created.price.toFixed(2),
-          },
-          master: {
-            id: master.id,
-            name: master.name,
-          },
-          company: {
-            name: company.name,
-            address: company.address,
-            phone: company.phone,
-            timezone: company.timezone,
-          },
-        },
-      };
+      return publicBookingResult(created, company, master, service);
     });
   } catch (err) {
     if (isExclusionConstraintError(err)) {
@@ -652,6 +891,7 @@ async function bookSingleMasterInTransaction(
 export async function createPublicAppointmentBySlug(
   slug: string,
   input: CreatePublicAppointmentBody,
+  key?: string,
 ): Promise<PublicCreateAppointmentResultDto> {
   const preflightCompany = await resolveEnabledCompanyBySlug(prisma, slug);
 
@@ -660,19 +900,25 @@ export async function createPublicAppointmentBySlug(
       ? null
       : input.clientNote;
 
+  const request = bookingRequest(key, 'online', input);
+
   if (!isAnyMasterChoice(input.masterId)) {
     const preflightEntities = await resolveBookableMasterAndService(
       prisma,
       preflightCompany.id,
       input.masterId,
       input.serviceId,
+      input.serviceIds,
+      input.packageId,
     );
 
     // Honeypot `website`: if filled, return a fake 201 and write nothing to the DB
     if (input.website.trim().length > 0) {
       const fakeEndAt = addMinutesUtc(input.startAt, preflightEntities.service.durationMin);
+      const fakeToken = randomBytes(32).toString('base64url');
       return {
-        manageUrl: `${env.APP_URL}/manage/${randomBytes(32).toString('base64url')}`,
+        manageUrl: `${env.APP_URL}/manage/${fakeToken}`,
+        telegramBotUrl: buildClientTelegramBotUrl(fakeToken),
         prepayment: null,
         appointment: {
           id: randomUUID(),
@@ -698,15 +944,22 @@ export async function createPublicAppointmentBySlug(
       };
     }
 
-    return bookSingleMasterInTransaction(slug, input.masterId, input, clientNote);
+    return bookSingleMasterInTransaction(slug, input.masterId, input, clientNote, request);
   }
 
   // BR-12: Any-available-master booking
-  const preflightService = await resolveActiveService(prisma, preflightCompany.id, input.serviceId);
-  const candidates = await resolveCandidateMastersForService(
+  const preflightSelection = await resolveActiveSelection(
     prisma,
     preflightCompany.id,
-    preflightService.id,
+    input.serviceId,
+    input.serviceIds,
+    input.packageId,
+  );
+  const preflightService = preflightSelection.service;
+  const candidates = await resolveCandidateMastersForServices(
+    prisma,
+    preflightCompany.id,
+    preflightSelection.services.map((s) => s.id),
   );
 
   if (candidates.length === 0) {
@@ -720,8 +973,10 @@ export async function createPublicAppointmentBySlug(
   const firstCandidate = candidates[0];
   if (input.website.trim().length > 0 && firstCandidate) {
     const fakeEndAt = addMinutesUtc(input.startAt, preflightService.durationMin);
+    const fakeToken = randomBytes(32).toString('base64url');
     return {
-      manageUrl: `${env.APP_URL}/manage/${randomBytes(32).toString('base64url')}`,
+      manageUrl: `${env.APP_URL}/manage/${fakeToken}`,
+      telegramBotUrl: buildClientTelegramBotUrl(fakeToken),
       prepayment: null,
       appointment: {
         id: randomUUID(),
@@ -760,7 +1015,7 @@ export async function createPublicAppointmentBySlug(
     where: {
       companyId: preflightCompany.id,
       masterId: { in: candidateIds },
-      status: { in: [AppointmentStatus.SCHEDULED, AppointmentStatus.COMPLETED] },
+      status: { in: [...ACTIVE_SLOT_STATUSES] },
       startAt: { lt: dayEndUtc },
       endAt: { gt: dayStartUtc },
     },
@@ -787,7 +1042,7 @@ export async function createPublicAppointmentBySlug(
 
   for (const candidate of orderedCandidates) {
     try {
-      return await bookSingleMasterInTransaction(slug, candidate.id, input, clientNote);
+      return await bookSingleMasterInTransaction(slug, candidate.id, input, clientNote, request);
     } catch (err) {
       if (err instanceof AppError) {
         if (err.code === 'SLOT_ALREADY_BOOKED') {

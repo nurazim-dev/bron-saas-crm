@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 
 const REDACTED_PATHS = [
   'req.headers.authorization',
+  'req.headers["idempotency-key"]',
   'req.headers.cookie',
   'res.headers["set-cookie"]',
   '*.password',
@@ -31,7 +32,9 @@ export function scrubSensitiveUrl(url: string | undefined): string | undefined {
   if (!url) {
     return url;
   }
-  return url.replace(/([?&](?:token|resetToken|manageToken)=)[^&\s]+/gi, '$1[REDACTED]');
+  return url
+    .replace(/(\/manage\/)[^/?#\s]+/gi, '$1[REDACTED]')
+    .replace(/([?&](?:token|resetToken|manageToken)=)[^&\s]+/gi, '$1[REDACTED]');
 }
 
 export const logger = pino({

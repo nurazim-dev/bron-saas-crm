@@ -13,6 +13,7 @@ import {
   reschedulePublicManageAppointment,
 } from './public-manage.service.js';
 import type {
+  CompanyDomainParams,
   CompanySlugParams,
   CreatePublicAppointmentBody,
   GetPublicAvailabilityQuery,
@@ -24,6 +25,7 @@ import type {
 import {
   createPublicAppointmentBySlug,
   getPublicAvailabilityBySlug,
+  getPublicCompanyProfileByDomain,
   getPublicCompanyProfileBySlug,
 } from './public.service.js';
 
@@ -38,6 +40,12 @@ export const getPublicCompanyController: RequestHandler = async (req, res) => {
   res.status(200).json({ data: profile });
 };
 
+export const getPublicCompanyByDomainController: RequestHandler = async (req, res) => {
+  const { domain } = getValidatedParams<CompanyDomainParams>(req);
+  const profile = await getPublicCompanyProfileByDomain(domain);
+  res.status(200).json({ data: profile });
+};
+
 export const getPublicAvailabilityController: RequestHandler = async (req, res) => {
   const { slug } = getValidatedParams<CompanySlugParams>(req);
   const query = getValidatedQuery<GetPublicAvailabilityQuery>(req);
@@ -49,7 +57,8 @@ export const getPublicAvailabilityController: RequestHandler = async (req, res) 
 export const createPublicAppointmentController: RequestHandler = async (req, res) => {
   const { slug } = getValidatedParams<CompanySlugParams>(req);
   const body = getValidatedBody<CreatePublicAppointmentBody>(req);
-  const result = await createPublicAppointmentBySlug(slug, body);
+  const result = await createPublicAppointmentBySlug(slug, body, req.get('Idempotency-Key'));
+  res.setHeader('Cache-Control', 'no-store');
   res.status(201).json({ data: result });
 };
 

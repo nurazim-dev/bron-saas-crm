@@ -1,3 +1,10 @@
+import { bookingRequest, previousBooking, retryConflict } from './booking-retry.js';
+import { resolveServiceSelection, selectionIds, snapshotServices } from './service-selection.js';
+import {
+  ACTIVE_SLOT_STATUSES,
+  assertValidStatusTransition,
+  EDITABLE_APPOINTMENT_STATUSES,
+} from './status-transitions.js';
 import { randomBytes } from 'node:crypto';
 import {
   AppointmentSource,
@@ -7,6 +14,7 @@ import {
   Prisma,
   Role,
   type Appointment,
+  type AppointmentService,
 } from '../../generated/prisma/client.js';
 import { audit, type AuditRequestContext } from '../../lib/audit.js';
 import { now as clockNow } from '../../lib/clock.js';
@@ -18,8 +26,9 @@ import {
 } from '../../lib/datetime.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { isExclusionConstraintError } from '../../middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../lib/database-errors.js';
 import type { AuthenticatedActor } from '../../types/express.js';
+import { assertWithinMonthlyAppointmentLimit } from '../billing/billing.service.js';
 import { upsertClientInTx } from '../clients/clients.service.js';
 import {
   cancelPendingReminders,
@@ -54,6 +63,9 @@ export interface AppointmentDto {
   companyId: string;
   masterId: string;
   serviceId: string;
+  serviceIds: string[];
+  packageId: string | null;
+  packageName: string | null;
   clientId: string;
   clientName: string;
   clientPhone: string;
@@ -80,11 +92,13 @@ export interface AppointmentDto {
 }
 
 type AppointmentWithRelations = Appointment & {
+  items?: AppointmentService[];
   service: { id: string; name: string; durationMin: number };
   master: { id: string; name: string };
 };
 
 export const appointmentInclude = {
+  items: { orderBy: { position: 'asc' } },
   service: {
     select: {
       id: true,
@@ -111,26 +125,24 @@ async function computeScheduleWarnings(
   if (!company) return [];
 
   const localParts = utcToLocalParts(params.startAt, company.timezone);
-  const [workingHours, overlappingTimeOff] = await Promise.all([
-    tx.workingHours.findUnique({
-      where: {
-        userId_dayOfWeek: {
-          userId: params.masterId,
-          dayOfWeek: localParts.dayOfWeek,
-        },
-      },
-    }),
-    tx.timeOff.findFirst({
-      where: {
-        companyId: params.companyId,
+  // A transaction owns a single pg connection; execute its queries sequentially.
+  const workingHours = await tx.workingHours.findUnique({
+    where: {
+      userId_dayOfWeek: {
         userId: params.masterId,
-        startAt: { lt: params.endAt },
-        endAt: { gt: params.startAt },
+        dayOfWeek: localParts.dayOfWeek,
       },
-      select: { id: true },
-    }),
-  ]);
-
+    },
+  });
+  const overlappingTimeOff = await tx.timeOff.findFirst({
+    where: {
+      companyId: params.companyId,
+      userId: params.masterId,
+      startAt: { lt: params.endAt },
+      endAt: { gt: params.startAt },
+    },
+    select: { id: true },
+  });
   const warnings: AppointmentScheduleWarning[] = [];
   if (!workingHours) {
     warnings.push('OUTSIDE_WORKING_HOURS');
@@ -169,6 +181,9 @@ export function serializeAppointment(
     companyId: appt.companyId,
     masterId: appt.masterId,
     serviceId: appt.serviceId,
+    serviceIds: appt.items?.length ? appt.items.map((item) => item.serviceId) : [appt.serviceId],
+    packageId: appt.packageId ?? null,
+    packageName: appt.packageName ?? null,
     clientId: appt.clientId,
     clientName: appt.clientName,
     clientPhone: appt.clientPhone,
@@ -181,8 +196,10 @@ export function serializeAppointment(
     source: appt.source,
     service: {
       id: appt.service.id,
-      name: appt.service.name,
-      durationMin: appt.service.durationMin,
+      name:
+        appt.packageName ??
+        (appt.items?.length ? appt.items.map((item) => item.name).join(' + ') : appt.service.name),
+      durationMin: (appt.endAt.getTime() - appt.startAt.getTime()) / 60000,
     },
     master: {
       id: appt.master.id,
@@ -204,10 +221,7 @@ export function serializeAppointment(
   };
 }
 
-const BLOCKING_STATUSES: AppointmentStatus[] = [
-  AppointmentStatus.SCHEDULED,
-  AppointmentStatus.COMPLETED,
-];
+const BLOCKING_STATUSES: AppointmentStatus[] = [...ACTIVE_SLOT_STATUSES];
 
 /**
  * Acquires a row-level `FOR UPDATE` lock on the master(s) inside an open transaction (BR-1).
@@ -215,16 +229,31 @@ const BLOCKING_STATUSES: AppointmentStatus[] = [
  */
 export async function lockMastersForUpdate(
   tx: TransactionClient,
+  companyId: string,
   masterIds: string[],
 ): Promise<void> {
   const uniqueSorted = [...new Set(masterIds)].sort();
   for (const masterId of uniqueSorted) {
-    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${masterId}::uuid FOR UPDATE`;
+    const rows = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT "id" FROM "User" WHERE "id" = ${masterId}::uuid AND "companyId" = ${companyId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+    if (!rows.length) throw new AppError('NOT_FOUND', 404, 'Master not found');
   }
 }
 
+// Acquire after master locks whenever a write also needs a master.
+export async function lockAppointment(
+  tx: TransactionClient,
+  companyId: string,
+  id: string,
+): Promise<void> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Appointment"
+    WHERE "companyId" = ${companyId}::uuid AND "id" = ${id}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+  if (!rows.length) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+}
+
 /**
- * Checks for any non-deleted SCHEDULED/COMPLETED appointment overlapping `[startAt, endAt)`
+ * Checks for any non-deleted blocking appointment overlapping `[startAt, endAt)`
  * for `(companyId, masterId)` inside a transaction after locking the master row (BR-1).
  */
 export async function assertNoSlotOverlap(
@@ -263,31 +292,38 @@ function normalizeOptionalNote(note: string | null | undefined): string | null |
   return note;
 }
 
+async function validateBookableMaster(
+  companyId: string,
+  masterId: string,
+  db: TransactionClient = prisma,
+) {
+  const master = await db.user.findFirst({
+    where: { id: masterId, companyId },
+  });
+  if (!master) {
+    throw new AppError('NOT_FOUND', 404, 'Master not found');
+  }
+  if (!master.isActive || !master.isBookable) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Selected master is not active or not bookable', [
+      { path: 'masterId', message: 'Selected master is not active or not bookable' },
+    ]);
+  }
+  return master;
+}
+
 async function validateBookableMasterAndService(
   companyId: string,
   masterId: string,
   serviceId: string,
 ) {
   const [master, service] = await Promise.all([
-    prisma.user.findFirst({
-      where: { id: masterId, companyId },
-    }),
+    validateBookableMaster(companyId, masterId),
     prisma.service.findFirst({
       where: { id: serviceId, companyId },
     }),
   ]);
-
-  if (!master) {
-    throw new AppError('NOT_FOUND', 404, 'Master not found');
-  }
   if (!service) {
     throw new AppError('NOT_FOUND', 404, 'Service not found');
-  }
-
-  if (!master.isActive || !master.isBookable) {
-    throw new AppError('VALIDATION_ERROR', 400, 'Selected master is not active or not bookable', [
-      { path: 'masterId', message: 'Selected master is not active or not bookable' },
-    ]);
   }
 
   if (!service.isActive) {
@@ -348,7 +384,7 @@ export async function listAppointmentsForActor(
     prisma.appointment.findMany({
       where,
       include: appointmentInclude,
-      orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       skip,
       take: query.limit,
     }),
@@ -388,27 +424,58 @@ export async function getAppointmentByIdForActor(
 export async function createStaffAppointmentForActor(
   actor: AuthenticatedActor,
   input: CreateAppointmentBody,
+  key?: string,
 ): Promise<AppointmentDto> {
   // BR-5: MASTER may create appointments only for self; object/other-master probing returns 404/403
   if (actor.role === Role.MASTER && input.masterId !== actor.userId) {
     throw new AppError('FORBIDDEN', 403, 'Masters can only create appointments for themselves');
   }
 
-  const { master, service } = await validateBookableMasterAndService(
-    actor.companyId,
-    input.masterId,
-    input.serviceId,
-  );
+  const request = bookingRequest(key, 'staff:' + actor.userId, input);
 
   const startAt = input.startAt;
-  const endAt = addMinutesUtc(startAt, service.durationMin);
-  const price = input.price !== undefined ? new Prisma.Decimal(input.price) : service.price;
+
   const clientNote = normalizeOptionalNote(input.clientNote) ?? null;
   const internalNote = normalizeOptionalNote(input.internalNote) ?? null;
 
   try {
     const created = await prisma.$transaction(async (tx) => {
-      await lockMastersForUpdate(tx, [master.id]);
+      const previous = await previousBooking(tx, actor.companyId, request);
+      if (previous) {
+        const row = await tx.appointment.findFirst({
+          where: {
+            id: previous,
+            companyId: actor.companyId,
+            masterId: input.masterId,
+            source: AppointmentSource.STAFF,
+          },
+          include: appointmentInclude,
+        });
+        if (!row) throw retryConflict();
+        return {
+          created: row,
+          warnings: await computeScheduleWarnings(tx, {
+            companyId: actor.companyId,
+            masterId: row.masterId,
+            startAt: row.startAt,
+            endAt: row.endAt,
+          }),
+        };
+      }
+      await assertWithinMonthlyAppointmentLimit(actor.companyId, startAt, 1, tx);
+      await lockMastersForUpdate(tx, actor.companyId, [input.masterId]);
+      const master = await validateBookableMaster(actor.companyId, input.masterId, tx);
+      const { service, services, packageRef } = await resolveServiceSelection(
+        tx,
+        actor.companyId,
+        input.serviceId,
+        input.serviceIds,
+        master.id,
+        input.packageId,
+        true,
+      );
+      const endAt = addMinutesUtc(startAt, service.durationMin);
+      const price = input.price !== undefined ? new Prisma.Decimal(input.price) : service.price;
       await assertNoSlotOverlap(tx, {
         companyId: actor.companyId,
         masterId: master.id,
@@ -436,6 +503,9 @@ export async function createStaffAppointmentForActor(
           companyId: actor.companyId,
           masterId: master.id,
           serviceId: service.id,
+          packageId: packageRef?.id ?? null,
+          packageName: packageRef?.name ?? null,
+          items: { create: snapshotServices(services) },
           clientId: client.id,
           clientName: input.clientName,
           clientPhone: input.clientPhone,
@@ -446,6 +516,7 @@ export async function createStaffAppointmentForActor(
           price,
           status: AppointmentStatus.SCHEDULED,
           source: AppointmentSource.STAFF,
+          ...request,
           manageToken: randomBytes(32).toString('base64url'),
         },
         include: appointmentInclude,
@@ -512,18 +583,19 @@ export async function updateAppointmentForActor(
       companyId: actor.companyId,
       ...(actor.role === Role.MASTER ? { masterId: actor.userId } : {}),
     },
+    include: appointmentInclude,
   });
 
   if (!existing) {
     throw new AppError('NOT_FOUND', 404, 'Appointment not found');
   }
 
-  // BR-6: Editing/rescheduling only while SCHEDULED
-  if (existing.status !== AppointmentStatus.SCHEDULED) {
+  // BR-6: Editing/rescheduling only while SCHEDULED or CONFIRMED
+  if (!EDITABLE_APPOINTMENT_STATUSES.includes(existing.status)) {
     throw new AppError(
       'INVALID_STATUS_TRANSITION',
       409,
-      'Only scheduled appointments can be edited or rescheduled',
+      'Only scheduled or confirmed appointments can be edited or rescheduled',
     );
   }
 
@@ -539,16 +611,26 @@ export async function updateAppointmentForActor(
   const nextServiceId = input.serviceId ?? existing.serviceId;
   const nextStartAt = input.startAt ?? existing.startAt;
   const masterChanged = nextMasterId !== existing.masterId;
-  const serviceChanged = nextServiceId !== existing.serviceId;
+  const existingIds = existing.items.length
+    ? existing.items.map((item) => item.serviceId)
+    : [existing.serviceId];
+  const nextIds = selectionIds(
+    nextServiceId,
+    input.serviceIds ?? (nextServiceId !== existing.serviceId ? [nextServiceId] : existingIds),
+  );
+  const serviceChanged = JSON.stringify(nextIds) !== JSON.stringify(existingIds);
 
   let nextEndAt: Date;
   let nextPrice: Prisma.Decimal;
 
   if (serviceChanged || masterChanged) {
-    const { service } = await validateBookableMasterAndService(
+    await validateBookableMasterAndService(actor.companyId, nextMasterId, nextServiceId);
+    const { service } = await resolveServiceSelection(
+      prisma,
       actor.companyId,
-      nextMasterId,
       nextServiceId,
+      nextIds,
+      nextMasterId,
     );
     if (serviceChanged) {
       // BR-2: If serviceId changes on update, recompute endAt and (unless a price is given) the price snapshot
@@ -570,7 +652,42 @@ export async function updateAppointmentForActor(
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      await lockMastersForUpdate(tx, [existing.masterId, nextMasterId]);
+      await lockMastersForUpdate(tx, actor.companyId, [existing.masterId, nextMasterId]);
+      await lockAppointment(tx, actor.companyId, existing.id);
+      const current = await tx.appointment.findFirst({
+        where: {
+          id: existing.id,
+          companyId: actor.companyId,
+          ...(actor.role === Role.MASTER ? { masterId: actor.userId } : {}),
+        },
+      });
+      if (!current) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+      if (
+        current.updatedAt.getTime() !== existing.updatedAt.getTime() ||
+        current.status !== existing.status ||
+        current.masterId !== existing.masterId
+      )
+        throw new AppError('CONFLICT', 409, 'Appointment changed, reload and retry');
+      const selection =
+        serviceChanged || masterChanged
+          ? await resolveServiceSelection(
+              tx,
+              actor.companyId,
+              nextServiceId,
+              nextIds,
+              nextMasterId,
+              undefined,
+              true,
+            )
+          : null;
+      if (serviceChanged && selection) {
+        nextEndAt = addMinutesUtc(nextStartAt, selection.service.durationMin);
+        nextPrice =
+          input.price !== undefined ? new Prisma.Decimal(input.price) : selection.service.price;
+        await tx.appointmentService.deleteMany({
+          where: { appointmentId: existing.id, companyId: actor.companyId },
+        });
+      }
       await assertNoSlotOverlap(tx, {
         companyId: actor.companyId,
         masterId: nextMasterId,
@@ -599,8 +716,15 @@ export async function updateAppointmentForActor(
       });
 
       const appt = await tx.appointment.update({
-        where: { id: existing.id },
+        where: { id: existing.id, companyId: actor.companyId },
         data: {
+          ...(serviceChanged && selection
+            ? {
+                packageId: null,
+                packageName: null,
+                items: { create: snapshotServices(selection.services) },
+              }
+            : {}),
           masterId: nextMasterId,
           serviceId: nextServiceId,
           startAt: nextStartAt,
@@ -616,7 +740,7 @@ export async function updateAppointmentForActor(
       });
 
       if (input.startAt !== undefined || input.clientPhone !== undefined) {
-        await cancelPendingReminders(tx, appt.id);
+        await cancelPendingReminders(tx, appt.companyId, appt.id);
         const company = await tx.company.findUnique({
           where: { id: actor.companyId },
           select: {
@@ -633,7 +757,7 @@ export async function updateAppointmentForActor(
           await scheduleAppointmentReminders(tx, {
             appointment: appt,
             company,
-            serviceName: appt.service.name,
+            serviceName: serializeAppointment(appt).service.name,
           });
         }
       }
@@ -667,102 +791,70 @@ export async function changeAppointmentStatusForActor(
     throw new AppError('NOT_FOUND', 404, 'Appointment not found');
   }
 
-  const nextStatus = input.status;
-  const now = clockNow();
-
-  if (existing.status === AppointmentStatus.SCHEDULED) {
-    if (nextStatus === AppointmentStatus.CANCELLED) {
-      const updated = await prisma.$transaction(async (tx) => {
-        const row = await tx.appointment.update({
-          where: { id: existing.id },
-          data: {
-            status: AppointmentStatus.CANCELLED,
-            cancelledBy: 'STAFF',
-            cancelledAt: now,
-          },
-          include: appointmentInclude,
-        });
-        await cancelPendingReminders(tx, row.id);
-        return row;
+  const status = input.status;
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      if (status === AppointmentStatus.SCHEDULED) {
+        await lockMastersForUpdate(tx, actor.companyId, [existing.masterId]);
+      }
+      await lockAppointment(tx, actor.companyId, appointmentId);
+      const current = await tx.appointment.findFirst({
+        where: {
+          id: appointmentId,
+          companyId: actor.companyId,
+          ...(actor.role === Role.MASTER ? { masterId: actor.userId } : {}),
+        },
       });
-      return serializeAppointment(updated);
-    }
-
-    if (nextStatus === AppointmentStatus.COMPLETED || nextStatus === AppointmentStatus.NO_SHOW) {
-      // BR-6: COMPLETED and NO_SHOW only when startAt <= now
-      if (existing.startAt.getTime() > now.getTime()) {
+      if (!current) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+      if (current.masterId !== existing.masterId || current.status !== existing.status)
         throw new AppError(
           'INVALID_STATUS_TRANSITION',
           409,
-          'Cannot mark a future appointment as completed or no-show before its start time',
+          'Appointment changed, reload and retry',
         );
-      }
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const row = await tx.appointment.update({
-          where: { id: existing.id },
-          data: { status: nextStatus },
-          include: appointmentInclude,
-        });
-        await cancelPendingReminders(tx, row.id);
-        return row;
+      const now = clockNow();
+      assertValidStatusTransition({
+        from: current.status,
+        to: status,
+        actorRole: actor.role,
+        startAt: current.startAt,
+        now,
       });
-      return serializeAppointment(updated);
-    }
-
-    throw new AppError(
-      'INVALID_STATUS_TRANSITION',
-      409,
-      `Cannot transition appointment from ${existing.status} to ${nextStatus}`,
-    );
-  }
-
-  if (
-    existing.status === AppointmentStatus.CANCELLED &&
-    nextStatus === AppointmentStatus.SCHEDULED
-  ) {
-    // BR-6: CANCELLED -> SCHEDULED only by OWNER (re-runs BR-1)
-    if (actor.role !== Role.OWNER) {
-      throw new AppError('FORBIDDEN', 403, 'Only the owner can restore a cancelled appointment');
-    }
-
-    try {
-      const restored = await prisma.$transaction(async (tx) => {
-        await lockMastersForUpdate(tx, [existing.masterId]);
+      const restoring = current.status === AppointmentStatus.CANCELLED;
+      if (restoring) {
         await assertNoSlotOverlap(tx, {
           companyId: actor.companyId,
-          masterId: existing.masterId,
-          startAt: existing.startAt,
-          endAt: existing.endAt,
-          excludeAppointmentId: existing.id,
+          masterId: current.masterId,
+          startAt: current.startAt,
+          endAt: current.endAt,
+          excludeAppointmentId: current.id,
         });
-
-        return tx.appointment.update({
-          where: { id: existing.id },
-          data: {
-            status: AppointmentStatus.SCHEDULED,
-            cancelledAt: null,
-            cancelledBy: null,
-            cancelReason: null,
-          },
-          include: appointmentInclude,
-        });
-      });
-
-      return serializeAppointment(restored);
-    } catch (err) {
-      if (isExclusionConstraintError(err)) {
-        throw new AppError('SLOT_ALREADY_BOOKED', 409, 'Selected time slot is already booked');
       }
-      throw err;
-    }
+      const row = await tx.appointment.update({
+        where: { id: appointmentId, companyId: actor.companyId },
+        data: {
+          status,
+          ...(status === AppointmentStatus.CANCELLED
+            ? { cancelledBy: 'STAFF' as const, cancelledAt: now }
+            : {}),
+          ...(restoring ? { cancelledAt: null, cancelledBy: null, cancelReason: null } : {}),
+        },
+        include: appointmentInclude,
+      });
+      if (
+        status === AppointmentStatus.CANCELLED ||
+        status === AppointmentStatus.NO_SHOW ||
+        status === AppointmentStatus.COMPLETED
+      )
+        await cancelPendingReminders(tx, row.companyId, row.id);
+      return row;
+    });
+    return serializeAppointment(updated);
+  } catch (err) {
+    if (isExclusionConstraintError(err))
+      throw new AppError('SLOT_ALREADY_BOOKED', 409, 'Selected time slot is already booked');
+    throw err;
   }
-
-  throw new AppError(
-    'INVALID_STATUS_TRANSITION',
-    409,
-    `Cannot transition appointment from ${existing.status} to ${nextStatus}`,
-  );
 }
 
 export async function deleteAppointmentForCompany(
@@ -770,34 +862,27 @@ export async function deleteAppointmentForCompany(
   appointmentId: string,
   auditMeta?: { actorId?: string; context?: AuditRequestContext },
 ): Promise<void> {
-  const existing = await prisma.appointment.findFirst({
-    where: { id: appointmentId, companyId },
-  });
-
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-  }
-
   await prisma.$transaction(async (tx) => {
-    await cancelPendingReminders(tx, existing.id);
-    await tx.appointment.delete({
-      where: { id: existing.id },
+    await lockAppointment(tx, companyId, appointmentId);
+    const existing = await tx.appointment.update({
+      where: { id: appointmentId, companyId },
+      data: { deletedAt: clockNow() },
     });
-  });
-
-  await audit(prisma, {
-    actorType: AuditActor.USER,
-    actorId: auditMeta?.actorId ?? null,
-    companyId,
-    action: 'appointment.delete',
-    entityType: 'Appointment',
-    entityId: existing.id,
-    metadata: {
-      masterId: existing.masterId,
-      status: existing.status,
-      startAt: existing.startAt.toISOString(),
-    },
-    context: auditMeta?.context,
+    await cancelPendingReminders(tx, companyId, existing.id);
+    await audit(tx, {
+      actorType: AuditActor.USER,
+      actorId: auditMeta?.actorId ?? null,
+      companyId,
+      action: 'appointment.delete',
+      entityType: 'Appointment',
+      entityId: existing.id,
+      metadata: {
+        masterId: existing.masterId,
+        status: existing.status,
+        startAt: existing.startAt.toISOString(),
+      },
+      context: auditMeta?.context,
+    });
   });
 }
 
@@ -824,11 +909,11 @@ export async function applyPrepaymentAction(
     throw new AppError('FORBIDDEN', 403, 'Only the business owner can refund a prepayment');
   }
 
-  if (existing.status !== AppointmentStatus.SCHEDULED && action !== 'REFUND') {
+  if (!EDITABLE_APPOINTMENT_STATUSES.includes(existing.status) && action !== 'REFUND') {
     throw new AppError(
       'INVALID_STATUS_TRANSITION',
       409,
-      'Prepayment status can only be updated for scheduled appointments',
+      'Prepayment status can only be updated for scheduled or confirmed appointments',
     );
   }
 
@@ -859,7 +944,7 @@ export async function applyPrepaymentAction(
         companyId: actor.companyId,
         deletedAt: null,
         prepaymentStatus: expectedFrom,
-        ...(action !== 'REFUND' ? { status: AppointmentStatus.SCHEDULED } : {}),
+        ...(action !== 'REFUND' ? { status: { in: [...EDITABLE_APPOINTMENT_STATUSES] } } : {}),
       },
       data: nextData,
     });
@@ -873,7 +958,7 @@ export async function applyPrepaymentAction(
     }
 
     const row = await tx.appointment.findUnique({
-      where: { id: existing.id },
+      where: { id: existing.id, companyId: actor.companyId },
       include: appointmentInclude,
     });
     if (!row) {

@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AppointmentDetailsModal,
@@ -26,7 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { listAppointments } from '@/lib/api/appointments.api';
+import { getOverview, type OverviewDto } from '@/lib/api/appointments.api';
 import {
   dismissOnboarding,
   getOnboardingState,
@@ -34,14 +34,7 @@ import {
 } from '@/lib/api/onboarding.api';
 import { listServices } from '@/lib/api/services.api';
 import { listVisibleStaffForRole } from '@/lib/api/staff.api';
-import {
-  addDaysToLocalDateInTz,
-  formatDateInCompanyTz,
-  formatTimeInCompanyTz,
-  getLocalDateRangeUtc,
-  getLocalDayUtcRange,
-  getTodayLocalDateInTz,
-} from '@/lib/datetime';
+import { formatDateInCompanyTz, formatTimeInCompanyTz } from '@/lib/datetime';
 import { formatDurationMin, formatPriceKgs, ru } from '@/lib/i18n/ru';
 import { formatPhoneDisplay } from '@/lib/phone';
 import { useAuthStore } from '@/stores/auth.store';
@@ -52,109 +45,72 @@ export default function DashboardOverviewPage() {
   const company = useAuthStore((s) => s.company);
   const timezone = company?.timezone ?? 'Asia/Bishkek';
 
-  const [todayAppointments, setTodayAppointments] = useState<AppointmentDto[]>([]);
-  const [upcomingAppointments, setUpcomingAppointments] = useState<AppointmentDto[]>([]);
-  const [pendingPrepaymentCount, setPendingPrepaymentCount] = useState(0);
+  const [date, setDate] = useState('');
+  const [result, setResult] = useState<{ key: string; data: OverviewDto | null } | null>(null);
   const [onboardingState, setOnboardingState] = useState<OnboardingStateDto | null>(null);
   const [staffList, setStaffList] = useState<StaffDto[]>([]);
   const [services, setServices] = useState<ServiceDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
 
   const [selectedAppointment, setSelectedAppointment] = useState<AppointmentDto | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState<AppointmentDto | null>(null);
 
+  const key = JSON.stringify([company?.id, user?.id, user?.role, date, reloadKey]);
+  const stats = result?.key === key ? result.data : undefined;
+  const isLoading = stats === undefined;
+  const upcomingAppointments = stats?.upcoming ?? [];
+  const pendingPrepaymentCount = stats?.pending ?? 0;
+
+  const id = user?.id,
+    role = user?.role;
   useEffect(() => {
-    if (!user) return;
-    const userId = user.id;
-    const userRole = user.role;
+    if (!id || !role) return;
+    const userId = id,
+      userRole = role;
     let cancelled = false;
 
     async function loadOverview() {
       try {
-        const todayLocal = getTodayLocalDateInTz(timezone);
-        const todayRange = getLocalDayUtcRange(todayLocal, timezone);
-        const next30Range = getLocalDateRangeUtc(
-          todayLocal,
-          addDaysToLocalDateInTz(todayLocal, 30, timezone),
-          timezone,
-        );
-
-        const [todayRes, upcomingRes, pendingPrepRes, onbState, staffData, servicesData] =
-          await Promise.all([
-            listAppointments({
-              from: todayRange.fromUtc,
-              to: todayRange.toUtc,
-              limit: 200,
-            }),
-            listAppointments({
-              from: new Date().toISOString(),
-              to: next30Range.toUtc,
-              status: 'SCHEDULED',
-              limit: 5,
-            }),
-            listAppointments({
-              from: new Date().toISOString(),
-              to: next30Range.toUtc,
-              status: 'SCHEDULED',
-              prepaymentStatus: 'PENDING',
-              limit: 1,
-            }),
-            userRole === 'OWNER' ? getOnboardingState().catch(() => null) : Promise.resolve(null),
-            listVisibleStaffForRole(userId, userRole),
-            listServices(),
-          ]);
+        const [overview, onbState, staffData, servicesData] = await Promise.all([
+          getOverview(date || undefined),
+          userRole === 'OWNER' ? getOnboardingState().catch(() => null) : Promise.resolve(null),
+          listVisibleStaffForRole(userId, userRole),
+          listServices(),
+        ]);
 
         if (!cancelled) {
-          setTodayAppointments(todayRes.data);
-          setUpcomingAppointments(upcomingRes.data.slice(0, 5));
-          setPendingPrepaymentCount(pendingPrepRes.meta.total);
+          setResult({ key, data: overview });
           setOnboardingState(onbState);
           setStaffList(staffData);
           setServices(servicesData);
         }
       } catch {
-        // Keep clean fallback
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setResult({ key, data: null });
       }
     }
-
     void loadOverview();
 
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, timezone, user]);
-
-  const todayStats = useMemo(() => {
-    let scheduled = 0;
-    let completed = 0;
-    let cancelledOrNoShow = 0;
-    let revenue = 0;
-
-    for (const appt of todayAppointments) {
-      if (appt.status === 'SCHEDULED') {
-        scheduled++;
-        revenue += Number(appt.price) || 0;
-      } else if (appt.status === 'COMPLETED') {
-        completed++;
-        revenue += Number(appt.price) || 0;
-      } else {
-        cancelledOrNoShow++;
-      }
-    }
-
-    return { scheduled, completed, cancelledOrNoShow, revenue };
-  }, [todayAppointments]);
-
+  }, [key, date, id, role]);
   if (!user || !company) {
     return null;
   }
 
+  if (stats === null)
+    return (
+      <div role="alert" className="space-y-3">
+        <p>Не удалось загрузить сводку. Проверьте соединение и повторите попытку.</p>
+        <Button onClick={() => setReloadKey((k) => k + 1)}>Повторить</Button>
+        {date && (
+          <Button variant="outline" onClick={() => setDate('')}>
+            Сегодня
+          </Button>
+        )}
+      </div>
+    );
   const isOwner = user.role === 'OWNER';
   const publicUrl =
     typeof window !== 'undefined'
@@ -249,6 +205,21 @@ export default function DashboardOverviewPage() {
           </Button>
         </div>
       )}
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex flex-wrap items-center gap-2 font-medium">
+          Сводка за
+          <input
+            type="date"
+            className="min-h-11 rounded-lg border bg-background px-3"
+            value={date || stats?.date || ''}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </label>
+        <Button variant="outline" disabled={!date} onClick={() => setDate('')}>
+          Сегодня
+        </Button>
+        <span className="text-xs text-muted-foreground">{timezone}</span>
+      </div>
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Skeleton className="h-28 w-full rounded-xl" />
@@ -260,49 +231,55 @@ export default function DashboardOverviewPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="shadow-2xs">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">
-                {ru.overviewPage.scheduledToday}
-              </CardDescription>
+              <CardDescription className="text-xs font-medium">Запланировано</CardDescription>
               <Clock className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{todayStats.scheduled}</p>
+              <p className="text-2xl font-bold">{stats.scheduled}</p>
             </CardContent>
           </Card>
 
           <Card className="shadow-2xs">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">
-                {ru.overviewPage.completedToday}
-              </CardDescription>
+              <CardDescription className="text-xs font-medium">Завершено</CardDescription>
               <CheckCircle2 className="h-4 w-4 text-sky-600" aria-hidden="true" />
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{todayStats.completed}</p>
+              <p className="text-2xl font-bold">{stats.completed}</p>
             </CardContent>
           </Card>
 
           <Card className="shadow-2xs">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">
-                {ru.overviewPage.cancelledOrNoShowToday}
-              </CardDescription>
+              <CardDescription className="text-xs font-medium">Отмены и неявки</CardDescription>
               <XCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{todayStats.cancelledOrNoShow}</p>
+              <p className="text-2xl font-bold">
+                {stats.cancelled} / {stats.noShow}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Доля неявок среди завершённых визитов и неявок —{' '}
+                {stats.noShowRate === null
+                  ? 'нет данных'
+                  : stats.noShowRate.toLocaleString('ru-RU') + '%'}
+              </p>
             </CardContent>
           </Card>
 
           <Card className="shadow-2xs">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">
-                {ru.overviewPage.expectedRevenueToday}
-              </CardDescription>
+              <CardDescription className="text-xs font-medium">Стоимость визитов</CardDescription>
               <Wallet className="h-4 w-4 text-primary" aria-hidden="true" />
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{formatPriceKgs(todayStats.revenue)}</p>
+              <p className="text-2xl font-bold">{formatPriceKgs(stats.visitValue)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">По плану и завершённые</p>
+              {isOwner && stats.netPayments !== null && (
+                <p className="mt-2 text-sm">
+                  Оплаты за вычетом возвратов — {formatPriceKgs(stats.netPayments)}
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -313,7 +290,7 @@ export default function DashboardOverviewPage() {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle className="text-lg">{ru.overviewPage.upcomingSectionTitle}</CardTitle>
-            <CardDescription>{ru.overviewPage.upcomingSectionSubtitle}</CardDescription>
+            <CardDescription>На ближайшие 30 дней от сегодняшней даты</CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/appointments">{ru.overviewPage.viewAllAppointments}</Link>

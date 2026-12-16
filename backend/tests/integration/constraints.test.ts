@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppointmentStatus, Prisma } from '../../src/generated/prisma/client.js';
 import { prisma } from '../../src/lib/prisma.js';
-import { isExclusionConstraintError } from '../../src/middleware/error-handler.js';
+import { isExclusionConstraintError } from '../../src/lib/database-errors.js';
 import { truncateAllTables } from '../helpers/db.js';
 import {
   createAppointmentFactory,
@@ -14,6 +14,30 @@ describe('database constraints & timestamptz UTC behavior', () => {
   beforeEach(async () => {
     await truncateAllTables();
   });
+
+  it.each(['masterId', 'serviceId', 'clientId'] as const)(
+    'rejects cross-company %s in PostgreSQL',
+    async (field) => {
+      const prepare = async () => {
+        const company = await createCompanyFactory();
+        const master = await createUserFactory(company.id);
+        const service = await createServiceFactory(company.id);
+        return createAppointmentFactory({
+          companyId: company.id,
+          masterId: master.id,
+          serviceId: service.id,
+          status: AppointmentStatus.CANCELLED,
+        });
+      };
+      const source = await prepare();
+      const foreign = await prepare();
+      const where = { id: source.id, companyId: source.companyId };
+      await expect(
+        prisma.appointment.update({ where, data: { [field]: foreign[field] } }),
+      ).rejects.toMatchObject({ code: 'P2003' });
+      expect((await prisma.appointment.findFirstOrThrow({ where }))[field]).toBe(source[field]);
+    },
+  );
 
   describe('Appointment exclusion constraint (no overlapping active slots per master)', () => {
     it('rejects overlapping SCHEDULED appointments for the same master with SQLSTATE 23P01', async () => {

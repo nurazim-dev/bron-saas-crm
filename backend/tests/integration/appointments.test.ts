@@ -1,5 +1,12 @@
+import * as auditModule from '../../src/lib/audit.js';
+import {
+  lockMastersForUpdate,
+  lockAppointment,
+  deleteAppointmentForCompany,
+} from '../../src/modules/appointments/appointments.service.js';
+import { prisma } from '../../src/lib/prisma.js';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import type { ErrorResponseBody } from '../../src/lib/errors.js';
 import { resetRateLimitersForTest } from '../../src/middleware/rate-limit.js';
@@ -174,6 +181,67 @@ describe('Phase 4: Appointments & Double-Booking Protection (BR-1, BR-2, BR-5, B
   beforeEach(async () => {
     resetRateLimitersForTest();
     await truncateAllTables();
+  });
+
+  async function bookForRace() {
+    const ctx = await setupCompanyWithStaffAndServices();
+    const auth = 'Bearer ' + ctx.ownerToken;
+    const res = await request(app)
+      .post('/api/v1/appointments')
+      .set('Authorization', auth)
+      .send({
+        masterId: ctx.master1Id,
+        serviceId: ctx.service60Id,
+        startAt: new Date(Date.now() - 7200000).toISOString(),
+        clientName: 'Test',
+        clientPhone: '0555400002',
+      })
+      .expect(201);
+    const id = asAppointment(res.body).data.id;
+    return { ctx, auth, id, path: '/api/v1/appointments/' + id };
+  }
+
+  it('only commits one competing terminal status', async () => {
+    const { path, auth } = await bookForRace();
+    const results = await Promise.all(
+      ['NO_SHOW', 'COMPLETED'].map((status) =>
+        request(app)
+          .post(path + '/status')
+          .set('Authorization', auth)
+          .send({ status }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const saved = await request(app).get(path).set('Authorization', auth).expect(200);
+    expect(asAppointment(saved.body).data.status).toBe(
+      asAppointment(results.find((r) => r.status === 200)?.body).data.status,
+    );
+  });
+
+  it('refuses foreign master and appointment locks', async () => {
+    const { ctx, id } = await bookForRace();
+    const other = await setupCompanyWithStaffAndServices('foreign');
+    await expect(
+      prisma.$transaction((tx) => lockMastersForUpdate(tx, other.companyId, [ctx.master1Id])),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', httpStatus: 404 });
+    await expect(
+      prisma.$transaction((tx) => lockAppointment(tx, other.companyId, id)),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', httpStatus: 404 });
+  });
+
+  it('keeps an appointment visible if deletion cannot be audited', async () => {
+    const { path, auth, ctx, id } = await bookForRace();
+    const spy = vi
+      .spyOn(auditModule, 'audit')
+      .mockRejectedValueOnce(new Error('Audit unavailable'));
+    try {
+      await expect(deleteAppointmentForCompany(ctx.companyId, id)).rejects.toThrow(
+        'Audit unavailable',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    await request(app).get(path).set('Authorization', auth).expect(200);
   });
 
   it('stores Bishkek 10:00 (2026-11-20T10:00:00+06:00) as 2026-11-20T04:00:00.000Z, normalizes seconds/ms, normalizes phone, and snapshots price (BR-2, BR-8)', async () => {

@@ -5,15 +5,18 @@ import {
   ArrowLeft,
   Ban,
   CheckCircle2,
+  GitMerge,
   MessageCircle,
   Phone,
   ShieldAlert,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { ClientMergeDialog } from '@/components/clients/client-merge-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,32 +34,42 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
   type ClientDetailDto,
+  type ClientTagDto,
   anonymizeClient,
   getClientDetail,
+  listClientTags,
+  setClientTags,
   updateClient,
 } from '@/lib/api/clients.api';
 import { getApiErrorMessage } from '@/lib/api/client';
 import { ru } from '@/lib/i18n/ru';
+import { formatDateInCompanyTz, formatDateTimeInCompanyTz } from '@/lib/datetime';
 import { useAuthStore } from '@/stores/auth.store';
 
 export default function DashboardClientDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const id = params.id;
+  const timezone = useAuthStore((s) => s.company?.timezone ?? 'Asia/Bishkek');
   const user = useAuthStore((s) => s.user);
   const isImpersonating = useAuthStore((s) => s.isImpersonating);
   const isOwner = user?.role === 'OWNER' && !isImpersonating;
 
   const [detail, setDetail] = useState<ClientDetailDto | null>(null);
+  const [companyTags, setCompanyTags] = useState<ClientTagDto[]>([]);
   const [page, setPage] = useState(1);
   const [reloadTick, setReloadTick] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [email, setEmail] = useState('');
+  const [locale, setLocale] = useState<ClientDetailDto['client']['locale']>('RU');
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [anonymizeDialogOpen, setAnonymizeDialogOpen] = useState(false);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
 
   const triggerReload = useCallback(() => {
     setReloadTick((t) => t + 1);
@@ -64,11 +77,17 @@ export default function DashboardClientDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void getClientDetail(id, { page, limit: 20 })
-      .then((res) => {
+    void Promise.all([
+      getClientDetail(id, { page, limit: 20 }),
+      listClientTags().catch(() => [] as ClientTagDto[]),
+    ])
+      .then(([res, allTags]) => {
         if (cancelled) return;
         setDetail(res);
+        setCompanyTags(allTags);
         setName(res.client.name);
+        setEmail(res.client.email ?? '');
+        setLocale(res.client.locale);
         setNotes(res.client.notes ?? '');
         setError(null);
       })
@@ -83,6 +102,24 @@ export default function DashboardClientDetailPage() {
     };
   }, [id, page, reloadTick]);
 
+  async function handleToggleTag(tagId: string) {
+    if (!detail || !isOwner || isAnonymized) return;
+    const currentIds = detail.client.tags.map((t) => t.id);
+    const nextIds = currentIds.includes(tagId)
+      ? currentIds.filter((item) => item !== tagId)
+      : [...currentIds, tagId];
+    setIsSubmitting(true);
+    try {
+      await setClientTags(detail.client.id, nextIds);
+      toast.success('Теги клиента обновлены');
+      triggerReload();
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!detail) return;
@@ -90,6 +127,8 @@ export default function DashboardClientDetailPage() {
     try {
       await updateClient(detail.client.id, {
         name: name.trim(),
+        email: email.trim() || null,
+        locale,
         notes: notes.trim() ? notes.trim() : null,
       });
       toast.success('Данные клиента сохранены');
@@ -209,24 +248,36 @@ export default function DashboardClientDetailPage() {
               </a>
             )}
             {isOwner && (
-              <Button
-                variant={client.isBlocked ? 'outline' : 'destructive'}
-                size="sm"
-                onClick={() => setBlockDialogOpen(true)}
-                disabled={isSubmitting}
-              >
-                {client.isBlocked ? (
-                  <>
-                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                    Разблокировать
-                  </>
-                ) : (
-                  <>
-                    <ShieldAlert className="mr-1.5 h-4 w-4" />
-                    Заблокировать
-                  </>
-                )}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMergeDialogOpen(true)}
+                  disabled={isSubmitting}
+                >
+                  <GitMerge className="mr-1.5 h-4 w-4" />
+                  Объединить
+                </Button>
+                <Button
+                  variant={client.isBlocked ? 'outline' : 'destructive'}
+                  size="sm"
+                  onClick={() => setBlockDialogOpen(true)}
+                  disabled={isSubmitting}
+                >
+                  {client.isBlocked ? (
+                    <>
+                      <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                      Разблокировать
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="mr-1.5 h-4 w-4" />
+                      Заблокировать
+                    </>
+                  )}
+                </Button>
+              </>
             )}
           </div>
         )}
@@ -250,8 +301,14 @@ export default function DashboardClientDetailPage() {
         </Card>
         <Card>
           <CardHeader className="pb-1">
-            <CardDescription>Общая выручка</CardDescription>
+            <CardDescription>Стоимость завершённых визитов</CardDescription>
             <CardTitle className="text-2xl">{client.stats.totalSpent} сом</CardTitle>
+            {isOwner && client.confirmedNetKgs !== undefined && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Подтверждено за вычетом возвратов ·{' '}
+                <strong className="text-foreground">{client.confirmedNetKgs} сом</strong>
+              </p>
+            )}
           </CardHeader>
         </Card>
         <Card>
@@ -259,9 +316,9 @@ export default function DashboardClientDetailPage() {
             <CardDescription>Следующий / последний визит</CardDescription>
             <CardTitle className="text-sm font-semibold">
               {client.stats.nextAppointmentAt
-                ? `След.: ${new Date(client.stats.nextAppointmentAt).toLocaleDateString('ru-RU')}`
+                ? `След.: ${formatDateInCompanyTz(client.stats.nextAppointmentAt, timezone)}`
                 : client.stats.lastVisitAt
-                  ? `Посл.: ${new Date(client.stats.lastVisitAt).toLocaleDateString('ru-RU')}`
+                  ? `Посл.: ${formatDateInCompanyTz(client.stats.lastVisitAt, timezone)}`
                   : 'Нет визитов'}
             </CardTitle>
           </CardHeader>
@@ -287,6 +344,32 @@ export default function DashboardClientDetailPage() {
                 />
               </div>
               <div className="space-y-1">
+                {isOwner && !isAnonymized && (
+                  <div className="space-y-2 pb-3">
+                    <Label htmlFor="client-email">Электронная почта</Label>
+                    <Input
+                      type="email"
+                      maxLength={254}
+                      id="client-email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                    <Label htmlFor="client-lang">Язык клиента</Label>
+                    <select
+                      id="client-lang"
+                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                      value={locale}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === 'RU' || v === 'KY' || v === 'EN') setLocale(v);
+                      }}
+                    >
+                      <option value="RU">Русский</option>
+                      <option value="KY">Кыргызча</option>
+                      <option value="EN">English</option>
+                    </select>
+                  </div>
+                )}
                 <Label htmlFor="client-notes">Внутренние заметки</Label>
                 <Textarea
                   id="client-notes"
@@ -303,6 +386,51 @@ export default function DashboardClientDetailPage() {
                 </Button>
               )}
             </form>
+
+            <div className="mt-5 space-y-2 border-t pt-4">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                Теги клиента
+              </div>
+              {companyTags.length === 0 && client.tags.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Теги компании пока не созданы.</p>
+              ) : isOwner && !isAnonymized ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {companyTags.map((tag) => {
+                    const active = client.tags.some((t) => t.id === tag.id);
+                    return (
+                      <Button
+                        key={tag.id}
+                        type="button"
+                        size="xs"
+                        variant={active ? 'default' : 'outline'}
+                        disabled={isSubmitting}
+                        onClick={() => void handleToggleTag(tag.id)}
+                        style={
+                          active
+                            ? { backgroundColor: tag.color, borderColor: tag.color, color: '#fff' }
+                            : { borderColor: tag.color, color: tag.color }
+                        }
+                      >
+                        {tag.name}
+                      </Button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {client.tags.map((tag) => (
+                    <Badge
+                      key={tag.id}
+                      variant="outline"
+                      style={{ borderColor: tag.color, color: tag.color }}
+                    >
+                      {tag.name}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -326,7 +454,7 @@ export default function DashboardClientDetailPage() {
                         {a.service.name} — {a.master.name}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {new Date(a.startAt).toLocaleString('ru-RU')} • {a.price} сом
+                        {formatDateTimeInCompanyTz(a.startAt, timezone)} • {a.price} сом
                       </div>
                       {a.clientNote && (
                         <div className="mt-1 text-xs text-muted-foreground">
@@ -440,6 +568,15 @@ export default function DashboardClientDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isOwner && (
+        <ClientMergeDialog
+          open={mergeDialogOpen}
+          onOpenChange={setMergeDialogOpen}
+          initialSourceClientId={client.id}
+          onMerged={(targetId) => router.push(`/dashboard/clients/${targetId}`)}
+        />
+      )}
     </div>
   );
 }

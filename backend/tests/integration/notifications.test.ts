@@ -130,6 +130,36 @@ describe('Notification infrastructure (Phase 12)', () => {
   });
 
   describe('Outbox dispatcher & backoff', () => {
+    it('quarantines an abandoned claim and skips unconfigured SMS', async () => {
+      const clock = new FakeClock('2026-11-14T10:00:00Z');
+      setClock(clock);
+      const item = await enqueue(prisma, {
+        kind: 'SYSTEM_TEST',
+        channel: 'EMAIL',
+        recipient: 'worker@example.test',
+        payload: {},
+        dedupeKey: 'abandoned',
+      });
+      await prisma.outboxMessage.update({
+        where: { id: item.id ?? '' },
+        data: { status: 'PROCESSING', lockedAt: clock.now() },
+      });
+      clock.advanceMinutes(15);
+      resetProviderRegistry();
+      await enqueue(prisma, {
+        kind: 'SYSTEM_TEST',
+        channel: 'SMS',
+        recipient: '+996555000001',
+        payload: {},
+        dedupeKey: 'disabled',
+      });
+      const result = await runOutboxDispatcherOnce();
+      expect(result).toMatchObject({ sent: 0, skipped: 1 });
+      expect(await prisma.outboxMessage.findUnique({ where: { id: item.id ?? '' } })).toMatchObject(
+        { status: 'FAILED', sentAt: null, lastError: 'DELIVERY_UNKNOWN' },
+      );
+    });
+
     it('delivers EMAIL and TELEGRAM messages and marks them SENT', async () => {
       const clock = new FakeClock(new Date('2026-11-14T10:00:00.000Z'));
       setClock(clock);
@@ -189,7 +219,7 @@ describe('Notification infrastructure (Phase 12)', () => {
         const msg = await prisma.outboxMessage.findUniqueOrThrow({ where: { id: msgId } });
         expect(msg.status).toBe(OutboxStatus.PENDING);
         expect(msg.attempts).toBe(attempt);
-        expect(msg.lastError).not.toContain('secret-token');
+        expect(msg.lastError).toBe('DELIVERY_FAILED');
 
         const delayMinutes = RETRY_BACKOFF_MINUTES[attempt - 1] ?? 0;
         const expectedDelayMs = delayMinutes * 60_000;

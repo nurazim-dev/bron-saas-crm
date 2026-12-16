@@ -16,6 +16,7 @@ export function PublicLangSwitcher({
       <Button
         type="button"
         size="sm"
+        aria-pressed={lang === 'ru'}
         variant={lang === 'ru' ? 'default' : 'ghost'}
         onClick={() => {
           setPublicLangCookie('ru');
@@ -28,6 +29,7 @@ export function PublicLangSwitcher({
       <Button
         type="button"
         size="sm"
+        aria-pressed={lang === 'ky'}
         variant={lang === 'ky' ? 'default' : 'ghost'}
         onClick={() => {
           setPublicLangCookie('ky');
@@ -36,6 +38,19 @@ export function PublicLangSwitcher({
         className="h-7 px-2.5 text-xs"
       >
         {t.langKy}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        aria-pressed={lang === 'en'}
+        variant={lang === 'en' ? 'default' : 'ghost'}
+        onClick={() => {
+          setPublicLangCookie('en');
+          onChange('en');
+        }}
+        className="h-7 px-2.5 text-xs"
+      >
+        {t.langEn}
       </Button>
     </div>
   );

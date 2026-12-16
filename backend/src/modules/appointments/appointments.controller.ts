@@ -1,3 +1,4 @@
+import { getOverview } from './overview.service.js';
 import type { RequestHandler } from 'express';
 import { extractAuditContext } from '../../lib/audit.js';
 import { getAuthActor } from '../../middleware/authenticate.js';
@@ -9,6 +10,7 @@ import {
 import { markManualReminderSent } from '../notifications/reminders.service.js';
 import type {
   AppointmentIdParams,
+  OverviewQuery,
   CreateAppointmentBody,
   ListAppointmentsQuery,
   PrepaymentActionBody,
@@ -42,7 +44,8 @@ export const getAppointmentController: RequestHandler = async (req, res) => {
 export const createAppointmentController: RequestHandler = async (req, res) => {
   const actor = getAuthActor(req);
   const body = getValidatedBody<CreateAppointmentBody>(req);
-  const appointment = await createStaffAppointmentForActor(actor, body);
+  const appointment = await createStaffAppointmentForActor(actor, body, req.get('Idempotency-Key'));
+  res.setHeader('Cache-Control', 'no-store');
   res.status(201).json({ data: appointment });
 };
 
@@ -85,4 +88,11 @@ export const prepaymentActionController: RequestHandler = async (req, res) => {
   const { action } = getValidatedBody<PrepaymentActionBody>(req);
   const data = await applyPrepaymentAction(actor, id, action, extractAuditContext(req));
   res.status(200).json({ data });
+};
+
+export const overviewController: RequestHandler = async (req, res) => {
+  const { date } = getValidatedQuery<OverviewQuery>(req);
+  const data = await getOverview(getAuthActor(req), date);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ data });
 };

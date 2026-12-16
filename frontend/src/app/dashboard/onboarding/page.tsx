@@ -208,7 +208,7 @@ function OnboardingWizardContent() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" />
-            Быстрый запуск Zapis.kg
+            Быстрый запуск Zapis KG
           </h1>
           <p className="text-sm text-muted-foreground">Шаг {step} из 5</p>
         </div>
@@ -397,7 +397,8 @@ function OnboardingWizardContent() {
           <CardHeader>
             <CardTitle>4. Ваша публичная ссылка</CardTitle>
             <CardDescription>
-              Отправьте её клиентам в WhatsApp, добавьте в шапку профиля Instagram и 2ГИС.
+              Отправьте её клиентам в WhatsApp, добавьте в шапку профиля Instagram и 2ГИС. Фото и
+              описание мастеров можно добавить в разделе «Сотрудники → Профиль и портфолио».
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

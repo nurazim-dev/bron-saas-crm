@@ -1,5 +1,4 @@
 import {
-  AppointmentStatus,
   AuditActor,
   type PrepaymentMode,
   Prisma,
@@ -10,7 +9,8 @@ import { audit, type AuditRequestContext } from '../../lib/audit.js';
 import { now as clockNow } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { assertPlanFeature } from '../billing/billing.service.js';
+import { UPCOMING_ACTIVE_STATUSES } from '../appointments/status-transitions.js';
+import { assertPlanFeature, assertWithinServiceLimit } from '../billing/billing.service.js';
 import type { CreateServiceBody, UpdateServiceBody } from './services.schemas.js';
 
 export interface ServiceDto {
@@ -151,18 +151,23 @@ export async function createServiceForCompany(
     input.prepaymentValue,
   );
 
-  const created = await prisma.service.create({
-    data: {
-      companyId,
-      name: input.name,
-      description,
-      durationMin: input.durationMin,
-      price: new Prisma.Decimal(input.price),
-      requiresPrepayment: prepay.requiresPrepayment,
-      prepaymentMode: prepay.prepaymentMode,
-      prepaymentValue: prepay.prepaymentValue,
-      isActive: input.isActive,
-    },
+  const created = await prisma.$transaction(async (tx) => {
+    if (input.isActive !== false) {
+      await assertWithinServiceLimit(companyId, 1, tx);
+    }
+    return tx.service.create({
+      data: {
+        companyId,
+        name: input.name,
+        description,
+        durationMin: input.durationMin,
+        price: new Prisma.Decimal(input.price),
+        requiresPrepayment: prepay.requiresPrepayment,
+        prepaymentMode: prepay.prepaymentMode,
+        prepaymentValue: prepay.prepaymentValue,
+        isActive: input.isActive,
+      },
+    });
   });
   return serializeService(created);
 }
@@ -202,22 +207,27 @@ export async function updateServiceForCompany(
       ? await resolveServicePrepaymentConfig(companyId, nextRequiresPrepayment, nextMode, nextValue)
       : undefined;
 
-  const updated = await prisma.service.update({
-    where: { id: serviceId },
-    data: {
-      ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(normalizedDescription !== undefined ? { description: normalizedDescription } : {}),
-      ...(input.durationMin !== undefined ? { durationMin: input.durationMin } : {}),
-      ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
-      ...(prepay
-        ? {
-            requiresPrepayment: prepay.requiresPrepayment,
-            prepaymentMode: prepay.prepaymentMode,
-            prepaymentValue: prepay.prepaymentValue,
-          }
-        : {}),
-      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    if (!existing.isActive && input.isActive === true) {
+      await assertWithinServiceLimit(companyId, 1, tx);
+    }
+    return tx.service.update({
+      where: { id: serviceId },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(normalizedDescription !== undefined ? { description: normalizedDescription } : {}),
+        ...(input.durationMin !== undefined ? { durationMin: input.durationMin } : {}),
+        ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
+        ...(prepay
+          ? {
+              requiresPrepayment: prepay.requiresPrepayment,
+              prepaymentMode: prepay.prepaymentMode,
+              prepaymentValue: prepay.prepaymentValue,
+            }
+          : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      },
+    });
   });
   return serializeService(updated);
 }
@@ -227,47 +237,51 @@ export async function deleteServiceForCompany(
   serviceId: string,
   auditMeta?: { actorId?: string; context?: AuditRequestContext },
 ): Promise<void> {
-  const existing = await prisma.service.findFirst({
-    where: { id: serviceId, companyId },
-  });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Service not found');
-  }
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Service" WHERE id=${serviceId}::uuid AND "companyId"=${companyId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+    const existing = await tx.service.findFirst({
+      where: { id: serviceId, companyId },
+    });
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, 'Service not found');
+    }
 
-  const now = clockNow();
-  const upcomingCount = await prisma.appointment.count({
-    where: {
+    const now = clockNow();
+    const upcomingCount = await tx.appointment.count({
+      where: {
+        companyId,
+        OR: [{ serviceId }, { items: { some: { serviceId, companyId } } }],
+        status: { in: [...UPCOMING_ACTIVE_STATUSES] },
+        startAt: { gte: now },
+      },
+    });
+
+    if (upcomingCount > 0) {
+      throw new AppError(
+        'HAS_UPCOMING_APPOINTMENTS',
+        409,
+        `Cannot delete service with ${upcomingCount} upcoming scheduled appointment(s)`,
+        [
+          {
+            message: `Service has ${upcomingCount} upcoming scheduled appointment(s)`,
+            upcomingAppointmentsCount: upcomingCount,
+          },
+        ],
+      );
+    }
+
+    await tx.masterService.deleteMany({ where: { serviceId, service: { companyId } } });
+    await tx.branchService.deleteMany({ where: { companyId, serviceId } });
+    await tx.service.update({ where: { id: serviceId, companyId }, data: { deletedAt: now } });
+    await audit(tx, {
+      actorType: AuditActor.USER,
+      actorId: auditMeta?.actorId ?? null,
       companyId,
-      serviceId,
-      status: AppointmentStatus.SCHEDULED,
-      startAt: { gte: now },
-    },
-  });
-
-  if (upcomingCount > 0) {
-    throw new AppError(
-      'HAS_UPCOMING_APPOINTMENTS',
-      409,
-      `Cannot delete service with ${upcomingCount} upcoming scheduled appointment(s)`,
-      [
-        {
-          message: `Service has ${upcomingCount} upcoming scheduled appointment(s)`,
-          upcomingAppointmentsCount: upcomingCount,
-        },
-      ],
-    );
-  }
-
-  await prisma.masterService.deleteMany({ where: { serviceId } });
-  await prisma.service.delete({ where: { id: serviceId } });
-  await audit(prisma, {
-    actorType: AuditActor.USER,
-    actorId: auditMeta?.actorId ?? null,
-    companyId,
-    action: 'service.delete',
-    entityType: 'Service',
-    entityId: serviceId,
-    metadata: { name: existing.name },
-    context: auditMeta?.context,
+      action: 'service.delete',
+      entityType: 'Service',
+      entityId: serviceId,
+      metadata: { name: existing.name },
+      context: auditMeta?.context,
+    });
   });
 }

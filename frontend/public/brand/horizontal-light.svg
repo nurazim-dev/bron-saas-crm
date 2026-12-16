@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="265" height="64" viewBox="0 0 265 64" role="img" aria-label="Zapis KG"><rect width="64" height="64" rx="16" fill="#2454ff"/><path fill="white" d="M13 14H51V21L28 41H36L44 50H13V43L36 23H13Z"/><path fill="#a6f5de" d="M35 36L40 31L45 36L54 27L59 32L45 46Z"/><g transform="translate(81 7) scale(1)"><g fill="none" stroke="#101318" stroke-width="6.3" stroke-linejoin="round">
+<path d="M1 15H20L3 35H22"/><circle cx="36" cy="25" r="10"/><path d="M46 12V38M56 12V48"/><circle cx="66" cy="25" r="10"/>
+<path d="M86 12V38M114 18C111 13 98 13 98 19C98 26 113 22 113 30C113 37 100 37 95 32"/>
+<circle cx="86" cy="4" r="3.7" stroke="none" fill="#101318"/>
+<g stroke="#2454ff"><path d="M134 1V38M152 13L135 27M141 22L153 37M179 12V35Q179 46 168 46Q161 46 158 42"/><circle cx="169" cy="25" r="10"/></g></g></g></svg>

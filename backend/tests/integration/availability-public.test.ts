@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -234,6 +235,8 @@ describe('Phase 5: Availability Engine & Public Booking API (BR-3, BR-4, BR-1)',
       bookingEnabled: true,
     });
     expect(profile.services.map((s) => s.name)).toEqual(['Haircut 60', 'Beard 30']);
+    expect(profile.company).toMatchObject({ clientCancelMinHours: 2, allowClientReschedule: true });
+    expect(profile.masters[0]).not.toHaveProperty('workingHours');
     expect(profile.masters).toHaveLength(1);
     expect(profile.masters[0]?.id).toBe(ctx.master1Id);
     expect(profile.masters[0]?.name).toBe('Master Bookable 1');
@@ -668,6 +671,63 @@ describe('Phase 5: Availability Engine & Public Booking API (BR-3, BR-4, BR-1)',
       })
       .expect(429);
     expect(asError(eleventhReq.body).error.code).toBe('RATE_LIMITED');
+  });
+
+  it('returns one booking when an any-master or staff submission is retried', async () => {
+    const ctx = await setupPublicBookingFixture('Retry');
+    const auth = { Authorization: 'Bearer ' + ctx.ownerToken };
+    await request(app)
+      .put('/api/v1/staff/' + ctx.master2Id + '/services')
+      .set(auth)
+      .send({ serviceIds: [ctx.service60Id] })
+      .expect(200);
+    await request(app)
+      .put('/api/v1/staff/' + ctx.master2Id + '/working-hours')
+      .set(auth)
+      .send({ days: [{ dayOfWeek: ctx.targetDayOfWeek, startTime: '10:00', endTime: '13:00' }] })
+      .expect(200);
+    const key = randomUUID();
+    const data = {
+      serviceId: ctx.service60Id,
+      startAt: localDateTimeToUtc(ctx.targetDate, '10:00', 'Asia/Bishkek').toISOString(),
+      clientName: 'Retry',
+      clientPhone: '0555400001',
+    };
+    const send = (name = 'Retry', nonce: string = key) =>
+      request(app)
+        .post('/api/v1/public/companies/' + ctx.slug + '/appointments')
+        .set('Idempotency-Key', nonce)
+        .send({ ...data, clientName: name, masterId: 'ANY', consentAccepted: true });
+    const changed = await request(app)
+      .post('/api/v1/public/companies/' + ctx.slug + '/appointments')
+      .send({ ...data, masterId: ctx.master1Id, consentAccepted: true, maxPrice: '0.01' })
+      .expect(409);
+    expect(asError(changed.body).error.code).toBe('PRICE_CHANGED');
+    await send('Retry', 'bad').expect(400);
+    const [a, b] = await Promise.all([send().expect(201), send().expect(201)]);
+    expect(b.body).toEqual(a.body);
+    expect(JSON.stringify(a.body)).not.toContain(key);
+    await send('Changed').expect(409);
+    const staff = () =>
+      request(app)
+        .post('/api/v1/appointments')
+        .set(auth)
+        .set('Idempotency-Key', key)
+        .send({
+          ...data,
+          masterId: ctx.master1Id,
+          startAt: localDateTimeToUtc(ctx.targetDate, '11:00', 'Asia/Bishkek').toISOString(),
+        });
+    const [one, two] = await Promise.all([staff().expect(201), staff().expect(201)]);
+    expect(two.body).toEqual(one.body);
+    const company = await prisma.company.findUniqueOrThrow({ where: { slug: ctx.slug } });
+    expect(
+      await prisma.appointment.count({
+        where: { companyId: company.id, requestKeyHash: { not: null } },
+      }),
+    ).toBe(2);
+    await prisma.$executeRaw`UPDATE "Appointment" SET "replayUntil" = '2001-01-01' WHERE "companyId" = ${company.id}::uuid AND "source"='ONLINE' AND "requestKeyHash" IS NOT NULL`;
+    await send().expect(409);
   });
 
   it('enforces BR-12 any-available-master union availability, deterministic least-loaded ordering, and k-of-N parallel concurrency without deadlocks', async () => {

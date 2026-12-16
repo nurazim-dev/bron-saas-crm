@@ -9,7 +9,7 @@ import type {
 
 export const ru = {
   brand: {
-    name: 'Zapis.kg',
+    name: 'Zapis KG',
     tagline: 'Онлайн-запись и CRM для сферы услуг Кыргызстана',
   },
   landing: {
@@ -20,7 +20,7 @@ export const ru = {
     ctaStart: 'Начать бесплатно',
     ctaLogin: 'Войти в кабинет',
     ctaDashboard: 'Перейти в панель',
-    benefitsTitle: 'Почему бизнес выбирает Zapis.kg',
+    benefitsTitle: 'Почему бизнес выбирает Zapis KG',
     benefits: [
       {
         title: 'Расписание без накладок',
@@ -38,13 +38,13 @@ export const ru = {
           'Мастер видит и ведёт только своё расписание, а владелец управляет услугами, графиком и настройками бизнеса.',
       },
     ],
-    footerText: '© 2026 Zapis.kg. Сделано для малого бизнеса Кыргызстана.',
+    footerText: '© 2026 Zapis KG. Сделано для малого бизнеса Кыргызстана.',
   },
   auth: {
     loginTitle: 'Вход в систему',
     loginSubtitle: 'Введите email и пароль для доступа к расписанию',
     registerTitle: 'Регистрация компании',
-    registerSubtitle: 'Создайте аккаунт и получите ссылку для онлайн-записи клиентов за 1 минуту',
+    registerSubtitle: 'Создайте аккаунт и настройте онлайн-запись для клиентов',
     emailLabel: 'Электронная почта',
     emailPlaceholder: 'owner@salon.kg',
     passwordLabel: 'Пароль',
@@ -100,9 +100,12 @@ export const ru = {
   roles: {
     OWNER: 'Владелец',
     MASTER: 'Мастер',
+    MANAGER: 'Менеджер',
   } satisfies Record<Role, string>,
   appointmentStatuses: {
     SCHEDULED: 'Запланирована',
+    CONFIRMED: 'Подтверждена',
+    IN_PROGRESS: 'В процессе',
     COMPLETED: 'Завершена',
     CANCELLED: 'Отменена',
     NO_SHOW: 'Не пришёл',
@@ -199,10 +202,14 @@ export const ru = {
     callClient: 'Позвонить',
     openWhatsApp: 'Написать в WhatsApp',
     statusActionsLabel: 'Изменить статус визита',
+    markConfirmed: 'Подтвердить визит',
+    markInProgress: 'Начать визит',
     markCompleted: 'Завершить визит',
     markNoShow: 'Не пришёл',
     markCancelled: 'Отменить запись',
     markScheduled: 'Вернуть в запланированные',
+    packageLabel: 'Комплекс услуг',
+    packageSelectPlaceholder: 'Без комплекса (выбрать услуги вручную)',
   },
   nav: {
     overview: 'Обзор',
@@ -270,6 +277,25 @@ export const ru = {
     createSuccess: 'Услуга добавлена',
     updateSuccess: 'Услуга обновлена',
     deactivateInstead: 'Скрыть услугу вместо удаления',
+    packagesSectionTitle: 'Пакеты и комплексы услуг',
+    packagesSectionSubtitle:
+      'Объединяйте 2 и более услуг в комплекс по специальной цене и одной длительности.',
+    addPackage: 'Создать пакет',
+    packagesEmpty: 'Пакетов пока нет. Создайте комплекс из нескольких услуг.',
+    packageCreateTitle: 'Новый пакет услуг',
+    packageEditTitle: 'Редактировать пакет услуг',
+    packageNameLabel: 'Название пакета',
+    packageNamePlaceholder: 'Например: Комбо дня',
+    packagePriceLabel: 'Цена пакета (сом)',
+    packageServicesLabel: 'Услуги в составе пакета (минимум 2)',
+    packageTotalCatalogPrice: 'Сумма по прайсу',
+    packageTotalDuration: 'Общая длительность',
+    packageCreateSuccess: 'Пакет услуг создан',
+    packageUpdateSuccess: 'Пакет услуг обновлён',
+    packageDeleteSuccess: 'Пакет услуг удалён',
+    packageDeleteConfirmTitle: 'Удалить пакет услуг?',
+    packageDeleteConfirmText:
+      'Пакет будет скрыт из онлайн-записи. История прошлых записей сохранится.',
   },
   staffPage: {
     title: 'Сотрудники и график работы',
@@ -305,6 +331,9 @@ export const ru = {
     selectAllServices: 'Выбрать все',
     clearAllServices: 'Снять выбор',
     noServicesInCompany: 'Сначала создайте услуги в разделе «Услуги».',
+    overridePriceLabel: 'Своя цена (сом)',
+    overrideDurationLabel: 'Длит. (мин)',
+    overrideDefaultPlaceholder: 'По прайсу',
     hoursModalTitle: 'Еженедельный график работы',
     hoursModalSubtitle:
       'Укажите рабочие дни и часы смен в часовом поясе компании. В выходные дни запись недоступна.',
@@ -391,7 +420,7 @@ export const ru = {
     ],
   },
   publicBooking: {
-    metaTitleSuffix: 'Онлайн-запись | Zapis.kg',
+    metaTitleSuffix: 'Онлайн-запись | Zapis KG',
     metaDescriptionPrefix: 'Круглосуточная онлайн-запись в',
     notFoundTitle: 'Компания не найдена',
     notFoundDescription: 'Проверьте правильность ссылки или свяжитесь с компанией напрямую.',
@@ -428,7 +457,7 @@ export const ru = {
     confirmTitle: 'Вы успешно записаны!',
     confirmSubtitle: 'Ждём вас в назначенное время. Сохраните детали вашего визита:',
     bookAnotherButton: 'Записаться ещё раз',
-    poweredBy: 'Работает на Zapis.kg',
+    poweredBy: 'Работает на Zapis KG',
   },
   common: {
     loading: 'Загрузка...',
@@ -470,6 +499,7 @@ export const ru = {
     BOOKING_DISABLED: 'Онлайн-запись для этой компании временно отключена.',
     NOT_FOUND: 'Запрошенная запись или страница не найдена.',
     CONFLICT: 'Такие данные уже используются (например, email или ссылка компании).',
+    PRICE_CHANGED: 'Цена изменилась. Обновите страницу и проверьте стоимость.',
     SLOT_ALREADY_BOOKED: 'Это время только что заняли. Пожалуйста, выберите другое время.',
     HAS_UPCOMING_APPOINTMENTS:
       'Невозможно удалить: есть предстоящие запланированные записи. Сначала отмените или перенесите их.',
@@ -478,7 +508,7 @@ export const ru = {
     CHANGE_NOT_ALLOWED: 'Изменение или отмена этой записи больше недоступны онлайн.',
     INVALID_OR_EXPIRED_TOKEN:
       'Ссылка для сброса пароля недействительна или срок её действия истёк.',
-    SUBSCRIPTION_REQUIRED:
+    SUBSCRIPTION_LOCKED:
       'Подписка истекла — кабинет работает в режиме только чтения. Продлите тариф в разделе «Оплата и тариф».',
     PLAN_LIMIT_REACHED:
       'Достигнут лимит активных сотрудников для текущего тарифа. Перейдите на более высокий тариф.',
@@ -494,6 +524,9 @@ export const ru = {
     BOOKING_NOT_ALLOWED:
       'Онлайн-запись для этого номера телефона недоступна. Пожалуйста, свяжитесь с компанией напрямую.',
     IMPERSONATION_READ_ONLY: 'Сессия поддержки работает в режиме только чтения.',
+    SHARED_IDENTITY:
+      'Эта учётная запись используется в другой компании. Изменить email или пароль может только её владелец.',
+    COMPANY_LIMIT_REACHED: 'Достигнуто максимальное количество компаний для одной учётной записи.',
     MFA_REQUIRED: 'Требуется подтверждение двухфакторной аутентификации.',
     RATE_LIMITED: 'Слишком много запросов. Пожалуйста, подождите немного и попробуйте снова.',
     INTERNAL_ERROR: 'Внутренняя ошибка сервера. Пожалуйста, попробуйте позже.',

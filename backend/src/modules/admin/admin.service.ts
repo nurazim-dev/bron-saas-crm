@@ -21,6 +21,7 @@ import { prisma, prismaUnfiltered } from '../../lib/prisma.js';
 import { computeBillingState } from '../billing/billing-state.js';
 import { serializePlan, type PlanDto } from '../billing/billing.service.js';
 import { enqueue } from '../notifications/outbox.service.js';
+import { safeDeliveryDiagnostic } from '../notifications/errors.js';
 import {
   getPlatformSettings,
   invalidatePublicPlatformCache,
@@ -480,6 +481,11 @@ export async function softDeleteAdminCompany(
       data: { deletedAt: currentNow },
     });
 
+    await tx.authSession.updateMany({
+      where: { companyId, revokedAt: null },
+      data: { revokedAt: currentNow },
+    });
+
     await tx.user.updateMany({
       where: { companyId },
       data: { tokenVersion: { increment: 1 } },
@@ -538,6 +544,11 @@ export async function listAdminPayments(query: AdminPaymentsQuery) {
       include: {
         company: { select: { id: true, name: true, slug: true } },
         plan: { select: { id: true, code: true, name: true } },
+        proofs: {
+          where: { scope: 'SUBSCRIPTION_PAYMENT' },
+          select: { id: true, fileName: true, mime: true, size: true, createdAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
       },
       orderBy: { createdAt: 'desc' },
       skip: (query.page - 1) * query.limit,
@@ -564,6 +575,13 @@ export async function listAdminPayments(query: AdminPaymentsQuery) {
       source: r.source,
       reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
+      proofs: r.proofs.map((p) => ({
+        id: p.id,
+        fileName: p.fileName,
+        mime: p.mime,
+        size: p.size,
+        createdAt: p.createdAt.toISOString(),
+      })),
     })),
     total,
   };
@@ -586,13 +604,21 @@ export async function createAdminPlan(
       data: {
         code: body.code,
         name: body.name,
+        description: body.description ?? null,
         priceMonthly: new Prisma.Decimal(body.priceMonthly),
         maxStaff: body.maxStaff,
+        maxServices: body.maxServices ?? null,
+        maxAppointmentsPerMonth: body.maxAppointmentsPerMonth ?? null,
         maxRemindersPerMonth: body.maxRemindersPerMonth ?? null,
         featureAnalytics: body.featureAnalytics,
         featureAutoReminders: body.featureAutoReminders,
         featurePrepayment: body.featurePrepayment,
+        featureCrmAdvanced: body.featureCrmAdvanced,
+        featureManualPayments: body.featureManualPayments,
+        featureMultiCompany: body.featureMultiCompany,
+        featureCustomBranding: body.featureCustomBranding,
         isPublic: body.isPublic,
+        isLegacy: body.isLegacy,
         sortOrder: body.sortOrder,
       },
     });
@@ -624,48 +650,76 @@ export async function updateAdminPlan(
   body: AdminUpdatePlanBody,
   auditContext?: AuditRequestContext,
 ): Promise<PlanDto> {
-  const existing = await prismaUnfiltered.plan.findUnique({ where: { id: planId } });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Plan not found');
-  }
+  const result = await prisma.$transaction(async (tx) => {
+    if (body.isActive === false) await tx.$queryRaw`SELECT pg_advisory_xact_lock(27125)::text`;
+    const existing = await tx.plan.findUnique({ where: { id: planId } });
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, 'Plan not found');
+    }
 
-  const updated = await prismaUnfiltered.plan.update({
-    where: { id: planId },
-    data: {
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.priceMonthly !== undefined
-        ? { priceMonthly: new Prisma.Decimal(body.priceMonthly) }
-        : {}),
-      ...(body.maxStaff !== undefined ? { maxStaff: body.maxStaff } : {}),
-      ...(body.maxRemindersPerMonth !== undefined
-        ? { maxRemindersPerMonth: body.maxRemindersPerMonth }
-        : {}),
-      ...(body.featureAnalytics !== undefined ? { featureAnalytics: body.featureAnalytics } : {}),
-      ...(body.featureAutoReminders !== undefined
-        ? { featureAutoReminders: body.featureAutoReminders }
-        : {}),
-      ...(body.featurePrepayment !== undefined
-        ? { featurePrepayment: body.featurePrepayment }
-        : {}),
-      ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-      ...(body.isPublic !== undefined ? { isPublic: body.isPublic } : {}),
-      ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
-    },
+    if (body.isActive === false) {
+      const settings = await getPlatformSettings(tx);
+      if (existing.code === settings.trialPlanCode) {
+        throw new AppError('CONFLICT', 409, 'Нельзя деактивировать текущий тариф пробного периода');
+      }
+    }
+
+    const updated = await tx.plan.update({
+      where: { id: planId },
+      data: {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.priceMonthly !== undefined
+          ? { priceMonthly: new Prisma.Decimal(body.priceMonthly) }
+          : {}),
+        ...(body.maxStaff !== undefined ? { maxStaff: body.maxStaff } : {}),
+        ...(body.maxServices !== undefined ? { maxServices: body.maxServices } : {}),
+        ...(body.maxAppointmentsPerMonth !== undefined
+          ? { maxAppointmentsPerMonth: body.maxAppointmentsPerMonth }
+          : {}),
+        ...(body.maxRemindersPerMonth !== undefined
+          ? { maxRemindersPerMonth: body.maxRemindersPerMonth }
+          : {}),
+        ...(body.featureAnalytics !== undefined ? { featureAnalytics: body.featureAnalytics } : {}),
+        ...(body.featureAutoReminders !== undefined
+          ? { featureAutoReminders: body.featureAutoReminders }
+          : {}),
+        ...(body.featurePrepayment !== undefined
+          ? { featurePrepayment: body.featurePrepayment }
+          : {}),
+        ...(body.featureCrmAdvanced !== undefined
+          ? { featureCrmAdvanced: body.featureCrmAdvanced }
+          : {}),
+        ...(body.featureManualPayments !== undefined
+          ? { featureManualPayments: body.featureManualPayments }
+          : {}),
+        ...(body.featureMultiCompany !== undefined
+          ? { featureMultiCompany: body.featureMultiCompany }
+          : {}),
+        ...(body.featureCustomBranding !== undefined
+          ? { featureCustomBranding: body.featureCustomBranding }
+          : {}),
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        ...(body.isPublic !== undefined ? { isPublic: body.isPublic } : {}),
+        ...(body.isLegacy !== undefined ? { isLegacy: body.isLegacy } : {}),
+        ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+      },
+    });
+
+    await audit(tx, {
+      actorType: AuditActor.ADMIN,
+      actorId: adminId,
+      action: 'admin.plan_update',
+      entityType: 'Plan',
+      entityId: updated.id,
+      metadata: { updatedFields: Object.keys(body) },
+      context: auditContext,
+    });
+
+    return serializePlan(updated);
   });
-
   invalidatePublicPlatformCache();
-
-  await audit(prisma, {
-    actorType: AuditActor.ADMIN,
-    actorId: adminId,
-    action: 'admin.plan_update',
-    entityType: 'Plan',
-    entityId: updated.id,
-    metadata: { updatedFields: Object.keys(body) },
-    context: auditContext,
-  });
-
-  return serializePlan(updated);
+  return result;
 }
 
 export async function listAdminUsers(query: AdminUsersQuery) {
@@ -734,16 +788,49 @@ export async function updateAdminUser(
   }
 
   try {
-    const updated = await prismaUnfiltered.user.update({
-      where: { id: userId },
-      data: {
-        ...(body.name !== undefined ? { name: body.name } : {}),
-        ...(normalizedPhone !== undefined ? { phone: normalizedPhone } : {}),
-        ...(body.email !== undefined ? { email: body.email } : {}),
-      },
-      include: {
-        company: { select: { id: true, name: true, slug: true } },
-      },
+    const currentNow = clockNow();
+    const updated = await prismaUnfiltered.$transaction(async (tx) => {
+      const emailChanged = body.email !== undefined && body.email !== existing.email;
+      let nextIdentityId: string | null | undefined;
+      if (emailChanged && body.email !== undefined) {
+        const collision = await tx.identity.findUnique({ where: { email: body.email } });
+        if (collision && collision.id !== existing.identityId) {
+          throw new AppError('CONFLICT', 409, 'Email is already in use');
+        }
+        if (existing.identityId) {
+          await tx.identity.update({
+            where: { id: existing.identityId },
+            data: { email: body.email },
+          });
+          await tx.$executeRaw`
+            UPDATE "User"
+            SET "email" = ${body.email}, "emailVerifiedAt" = NULL, "emailVerifyHash" = NULL,
+                "emailVerifyExpiresAt" = NULL, "updatedAt" = ${currentNow}
+            WHERE "identityId" = ${existing.identityId}::uuid`;
+        } else {
+          const createdIdentity = await tx.identity.create({
+            data: {
+              email: body.email,
+              passwordHash: existing.passwordHash,
+              lastCompanyId: existing.companyId,
+            },
+          });
+          nextIdentityId = createdIdentity.id;
+        }
+      }
+
+      return tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(normalizedPhone !== undefined ? { phone: normalizedPhone } : {}),
+          ...(nextIdentityId !== undefined ? { identityId: nextIdentityId } : {}),
+          ...(emailChanged && !existing.identityId ? { email: body.email } : {}),
+        },
+        include: {
+          company: { select: { id: true, name: true, slug: true } },
+        },
+      });
     });
 
     await audit(prisma, {
@@ -787,13 +874,23 @@ export async function setAdminUserActive(
     throw new AppError('NOT_FOUND', 404, 'User not found');
   }
 
-  await prismaUnfiltered.user.update({
-    where: { id: userId },
-    data: {
-      isActive,
-      ...(isActive ? {} : { tokenVersion: { increment: 1 } }),
-    },
-  });
+  await prismaUnfiltered.$transaction([
+    ...(isActive
+      ? []
+      : [
+          prismaUnfiltered.authSession.updateMany({
+            where: { userId, companyId: existing.companyId, revokedAt: null },
+            data: { revokedAt: clockNow() },
+          }),
+        ]),
+    prismaUnfiltered.user.update({
+      where: { id: userId },
+      data: {
+        isActive,
+        ...(isActive ? {} : { tokenVersion: { increment: 1 } }),
+      },
+    }),
+  ]);
 
   await audit(prisma, {
     actorType: AuditActor.ADMIN,
@@ -816,10 +913,16 @@ export async function revokeAdminUserSessions(
     throw new AppError('NOT_FOUND', 404, 'User not found');
   }
 
-  await prismaUnfiltered.user.update({
-    where: { id: userId },
-    data: { tokenVersion: { increment: 1 } },
-  });
+  await prismaUnfiltered.$transaction([
+    prismaUnfiltered.authSession.updateMany({
+      where: { userId, companyId: existing.companyId, revokedAt: null },
+      data: { revokedAt: clockNow() },
+    }),
+    prismaUnfiltered.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    }),
+  ]);
 
   await audit(prisma, {
     actorType: AuditActor.ADMIN,
@@ -915,6 +1018,14 @@ export async function generateAdminUserPasswordResetLink(
   };
 }
 
+function maskOutboxRecipient(recipient: string): string {
+  const trimmed = recipient.trim();
+  if (/^\+?\d{7,15}$/.test(trimmed)) {
+    return `${trimmed.slice(0, 4)}***${trimmed.slice(-2)}`;
+  }
+  return recipient;
+}
+
 export async function listAdminOutbox(query: AdminOutboxQuery) {
   const where: Prisma.OutboxMessageWhereInput = {
     ...(query.status ? { status: query.status } : {}),
@@ -939,82 +1050,73 @@ export async function listAdminOutbox(query: AdminOutboxQuery) {
       companyId: m.companyId,
       channel: m.channel,
       kind: m.kind,
-      recipient: m.recipient,
+      recipient: maskOutboxRecipient(m.recipient),
       status: m.status,
       attempts: m.attempts,
       maxAttempts: m.maxAttempts,
       scheduledFor: m.scheduledFor.toISOString(),
       sentAt: m.sentAt ? m.sentAt.toISOString() : null,
-      lastError: m.lastError,
+      lastError: m.lastError === null ? null : safeDeliveryDiagnostic(m.lastError),
       createdAt: m.createdAt.toISOString(),
     })),
     total,
   };
 }
 
-export async function retryAdminOutboxMessage(
+async function changeOutboxStatus(
   adminId: string,
   outboxId: string,
-  auditContext?: AuditRequestContext,
+  retry: boolean,
+  context?: AuditRequestContext,
 ) {
-  const existing = await prismaUnfiltered.outboxMessage.findUnique({ where: { id: outboxId } });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Outbox message not found');
-  }
-
-  const currentNow = clockNow();
-  const updated = await prismaUnfiltered.outboxMessage.update({
-    where: { id: outboxId },
-    data: {
-      status: OutboxStatus.PENDING,
-      scheduledFor: currentNow,
-      lockedAt: null,
-      lastError: null,
-    },
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.outboxMessage.findUnique({
+      where: { id: outboxId },
+      select: { companyId: true, status: true, updatedAt: true },
+    });
+    if (!existing) throw new AppError('NOT_FOUND', 404, 'Outbox message not found');
+    const status = retry ? OutboxStatus.PENDING : OutboxStatus.CANCELLED;
+    const changed = await tx.outboxMessage.updateMany({
+      where: {
+        id: outboxId,
+        companyId: existing.companyId,
+        updatedAt: existing.updatedAt,
+        status: { equals: existing.status, in: retry ? ['FAILED'] : ['PENDING', 'FAILED'] },
+      },
+      data: {
+        status,
+        lockedAt: null,
+        ...(retry ? { scheduledFor: clockNow(), lastError: null } : {}),
+      },
+    });
+    if (!changed.count)
+      throw new AppError('CONFLICT', 409, 'Состояние сообщения изменилось или действие недоступно');
+    await audit(tx, {
+      actorType: AuditActor.ADMIN,
+      actorId: adminId,
+      companyId: existing.companyId,
+      action: retry ? 'admin.outbox_retry' : 'admin.outbox_cancel',
+      entityType: 'OutboxMessage',
+      entityId: outboxId,
+      context,
+    });
+    return { id: outboxId, status };
   });
-
-  await audit(prisma, {
-    actorType: AuditActor.ADMIN,
-    actorId: adminId,
-    companyId: existing.companyId,
-    action: 'admin.outbox_retry',
-    entityType: 'OutboxMessage',
-    entityId: outboxId,
-    context: auditContext,
-  });
-
-  return { id: updated.id, status: updated.status };
 }
 
-export async function cancelAdminOutboxMessage(
+export function retryAdminOutboxMessage(
   adminId: string,
   outboxId: string,
-  auditContext?: AuditRequestContext,
+  context?: AuditRequestContext,
 ) {
-  const existing = await prismaUnfiltered.outboxMessage.findUnique({ where: { id: outboxId } });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Outbox message not found');
-  }
-
-  const updated = await prismaUnfiltered.outboxMessage.update({
-    where: { id: outboxId },
-    data: {
-      status: OutboxStatus.CANCELLED,
-      lockedAt: null,
-    },
-  });
-
-  await audit(prisma, {
-    actorType: AuditActor.ADMIN,
-    actorId: adminId,
-    companyId: existing.companyId,
-    action: 'admin.outbox_cancel',
-    entityType: 'OutboxMessage',
-    entityId: outboxId,
-    context: auditContext,
-  });
-
-  return { id: updated.id, status: updated.status };
+  return changeOutboxStatus(adminId, outboxId, true, context);
+}
+export function cancelAdminOutboxMessage(
+  adminId: string,
+  outboxId: string,
+  context?: AuditRequestContext,
+) {
+  return changeOutboxStatus(adminId, outboxId, false, context);
 }
 
 export async function listAdminAuditLogs(query: AdminAuditQuery) {
@@ -1060,15 +1162,15 @@ export async function updateAdminSettings(
   body: AdminUpdateSettingsBody,
   auditContext?: AuditRequestContext,
 ): Promise<PlatformSettingsDto> {
-  if (body.trialPlanCode !== undefined) {
-    const plan = await prismaUnfiltered.plan.findUnique({ where: { code: body.trialPlanCode } });
-    if (!plan || !plan.isActive) {
-      throw new AppError('VALIDATION_ERROR', 400, 'trialPlanCode must reference an active plan');
-    }
-  }
-
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   await prisma.$transaction(async (tx) => {
+    if (body.trialPlanCode !== undefined) {
+      // Serialize trial selection with plan deactivation, even before the setting exists.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(27125)::text`;
+      const plan = await tx.plan.findUnique({ where: { code: body.trialPlanCode } });
+      if (!plan?.isActive)
+        throw new AppError('VALIDATION_ERROR', 400, 'trialPlanCode must reference an active plan');
+    }
     for (const [key, value] of entries) {
       await tx.platformSetting.upsert({
         where: { key },

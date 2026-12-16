@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0f172a"/>
-  <path d="M148 156h216v44L214 312h150v44H148v-44l150-112H148z" fill="#ffffff"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Zapis KG"><rect width="64" height="64" rx="16" fill="#2454ff"/><path fill="white" d="M13 14H51V21L28 41H36L44 50H13V43L36 23H13Z"/><path fill="#a6f5de" d="M35 36L40 31L45 36L54 27L59 32L45 46Z"/></svg>

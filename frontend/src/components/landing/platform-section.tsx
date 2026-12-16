@@ -41,20 +41,46 @@ export function LandingAnnouncementBanner() {
 export function LandingPricingSection() {
   const [platform, setPlatform] = useState<PublicPlatformDto | null>(null);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void getPublicPlatform()
       .then((data) => {
         if (!cancelled) setPlatform(data);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   if (!platform || platform.plans.length === 0) {
-    return null;
+    return (
+      <section id="pricing" className="mx-auto max-w-6xl space-y-3 px-4 py-12">
+        <h2 className="text-2xl font-bold">Тарифы</h2>
+        <p role="status">
+          {failed
+            ? 'Не удалось загрузить тарифы.'
+            : platform
+              ? 'Публичных тарифов пока нет.'
+              : 'Загружаем тарифы…'}
+        </p>
+        {failed && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Повторить
+          </Button>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -63,7 +89,8 @@ export function LandingPricingSection() {
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Прозрачные тарифы</h2>
           <p className="mt-2 text-sm text-muted-foreground sm:text-base">
-            14 дней бесплатного пробного периода на тарифе «Бизнес» для каждой новой компании.
+            Пробный период при регистрации — {platform.trialDays} дн. Выбрать платный тариф можно
+            позже в кабинете.
           </p>
         </div>
 
@@ -71,13 +98,26 @@ export function LandingPricingSection() {
           {platform.plans.map((plan) => (
             <Card
               key={plan.id}
-              className="flex flex-col justify-between border-border/80 shadow-xs"
+              className="flex min-w-0 flex-col justify-between wrap-anywhere border-border/80 shadow-xs"
             >
-              <CardHeader>
-                <CardTitle className="text-xl font-bold">{plan.name}</CardTitle>
+              <CardHeader className="min-w-0 grid-cols-1">
+                <CardTitle className="min-w-0 wrap-anywhere text-xl font-bold">
+                  {plan.name}
+                </CardTitle>
+                {plan.description && (
+                  <p className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
+                    {plan.description}
+                  </p>
+                )}
                 <p className="mt-2 text-3xl font-extrabold">
-                  {formatPriceKgs(plan.priceMonthly)}
-                  <span className="text-sm font-normal text-muted-foreground"> / мес</span>
+                  {Number(plan.priceMonthly) === 0 ? (
+                    'Бесплатно'
+                  ) : (
+                    <>
+                      {formatPriceKgs(plan.priceMonthly)}
+                      <span className="text-sm font-normal text-muted-foreground"> / мес</span>
+                    </>
+                  )}
                 </p>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col justify-between space-y-6">
@@ -87,12 +127,38 @@ export function LandingPricingSection() {
                     До {plan.maxStaff} сотрудников
                   </li>
                   <li className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    {plan.maxServices != null ? `До ${plan.maxServices} услуг` : 'Безлимит услуг'}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    {plan.maxAppointmentsPerMonth != null
+                      ? `До ${plan.maxAppointmentsPerMonth} записей/мес`
+                      : 'Безлимит записей'}
+                  </li>
+                  <li className="flex items-center gap-2">
                     {plan.featureAnalytics ? (
                       <Check className="h-4 w-4 text-primary" aria-hidden="true" />
                     ) : (
                       <X className="h-4 w-4 text-muted-foreground/50" aria-hidden="true" />
                     )}
                     Аналитика и CSV-экспорт
+                  </li>
+                  <li className="flex items-center gap-2">
+                    {plan.featureCrmAdvanced === true ? (
+                      <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    ) : (
+                      <X className="h-4 w-4 text-muted-foreground/50" aria-hidden="true" />
+                    )}
+                    Теги, объединение и импорт CRM
+                  </li>
+                  <li className="flex items-center gap-2">
+                    {plan.featureManualPayments === true ? (
+                      <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    ) : (
+                      <X className="h-4 w-4 text-muted-foreground/50" aria-hidden="true" />
+                    )}
+                    Журнал оплат и чеки
                   </li>
                   <li className="flex items-center gap-2">
                     {plan.featureAutoReminders ? (
@@ -110,11 +176,25 @@ export function LandingPricingSection() {
                     )}
                     Предоплата при записи
                   </li>
+                  <li className="flex items-center gap-2">
+                    {plan.featureMultiCompany === true ? (
+                      <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    ) : (
+                      <X className="h-4 w-4 text-muted-foreground/50" aria-hidden="true" />
+                    )}
+                    Несколько компаний
+                  </li>
                 </ul>
 
-                <Button asChild className="min-h-11 w-full">
-                  <Link href="/register">Попробовать бесплатно</Link>
-                </Button>
+                {platform.registrationOpen ? (
+                  <Button asChild className="min-h-11 w-full">
+                    <Link href={`/register?plan=${encodeURIComponent(plan.id)}`}>
+                      Попробовать бесплатно
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Регистрация временно закрыта</p>
+                )}
               </CardContent>
             </Card>
           ))}

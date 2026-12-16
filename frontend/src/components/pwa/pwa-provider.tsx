@@ -100,7 +100,7 @@ export function PwaInstallCard() {
           Приложение на телефон
         </CardTitle>
         <CardDescription>
-          Установите Zapis.kg на главный экран для быстрого входа в расписание.
+          Установите Zapis KG на главный экран для быстрого входа в расписание.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-xs text-muted-foreground">

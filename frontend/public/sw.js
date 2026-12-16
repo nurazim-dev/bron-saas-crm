@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zapis-static-v1';
+const CACHE_NAME = 'zapis-static-v2';
 const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', (event) => {
@@ -10,7 +10,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('zapis-static-') && k !== CACHE_NAME)
+            .map((k) => caches.delete(k)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -35,7 +39,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Cache-first for immutable Next static chunks and generated icons
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
+  if (
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/brand/')
+  ) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

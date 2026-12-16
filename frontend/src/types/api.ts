@@ -1,8 +1,9 @@
-export type Role = 'OWNER' | 'MASTER';
+export type Role = 'OWNER' | 'MASTER' | 'MANAGER';
 
 export type BusinessType = 'BARBERSHOP' | 'BEAUTY_SALON';
 
-export type AppointmentStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+export type AppointmentStatus =
+  'SCHEDULED' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 
 export type AppointmentSource = 'ONLINE' | 'STAFF';
 
@@ -14,13 +15,14 @@ export type ErrorCode =
   | 'BOOKING_NOT_ALLOWED'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'PRICE_CHANGED'
   | 'SLOT_ALREADY_BOOKED'
   | 'HAS_UPCOMING_APPOINTMENTS'
   | 'INVALID_STATUS_TRANSITION'
   | 'SLOT_NOT_AVAILABLE'
   | 'CHANGE_NOT_ALLOWED'
   | 'INVALID_OR_EXPIRED_TOKEN'
-  | 'SUBSCRIPTION_REQUIRED'
+  | 'SUBSCRIPTION_LOCKED'
   | 'PLAN_LIMIT_REACHED'
   | 'FEATURE_NOT_IN_PLAN'
   | 'PAYMENT_CLAIM_PENDING'
@@ -28,6 +30,8 @@ export type ErrorCode =
   | 'REGISTRATION_CLOSED'
   | 'COMPANY_SUSPENDED'
   | 'IMPERSONATION_READ_ONLY'
+  | 'SHARED_IDENTITY'
+  | 'COMPANY_LIMIT_REACHED'
   | 'MFA_REQUIRED'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
@@ -58,6 +62,7 @@ export interface ApiSuccessEnvelope<T> {
 }
 
 export interface AuthUserDto {
+  emailVerifiedAt?: string | null;
   id: string;
   companyId: string;
   role: Role;
@@ -77,6 +82,10 @@ export interface CompanyDto {
   businessType: BusinessType;
   phone: string | null;
   address: string | null;
+  description?: string | null;
+  brandColor?: string | null;
+  customDomain?: string | null;
+  instagramUrl?: string | null;
   timezone: string;
   currency: string;
   slotIntervalMin: number;
@@ -85,7 +94,7 @@ export interface CompanyDto {
   publicBookingEnabled: boolean;
   clientCancelMinHours?: number;
   allowClientReschedule?: boolean;
-  defaultLocale?: 'RU' | 'KY';
+  defaultLocale?: 'RU' | 'KY' | 'EN';
   reminderMode?: 'OFF' | 'MANUAL' | 'AUTO';
   remind24h?: boolean;
   remind2h?: boolean;
@@ -108,7 +117,7 @@ export interface PublicPrepaymentBlockDto {
 }
 
 export type ReminderMode = 'OFF' | 'MANUAL' | 'AUTO';
-export type LocaleCode = 'RU' | 'KY';
+export type LocaleCode = 'RU' | 'KY' | 'EN';
 
 export interface CompanyCapabilitiesDto {
   autoRemindersAvailable: boolean;
@@ -172,6 +181,16 @@ export interface MeResponseDto {
   company: CompanyDto;
 }
 
+export interface CompanyMembershipDto {
+  companyId: string;
+  companyName: string;
+  companySlug: string;
+  businessType: BusinessType;
+  role: Role;
+  isCurrent: boolean;
+  isSuspended: boolean;
+}
+
 export interface ServiceDto {
   id: string;
   companyId: string;
@@ -187,12 +206,42 @@ export interface ServiceDto {
   updatedAt: string;
 }
 
+export interface ServicePackageItemDto {
+  serviceId: string;
+  position: number;
+  name: string;
+  durationMin: number;
+  price: string;
+  isActive: boolean;
+}
+
+export interface ServicePackageDto {
+  id: string;
+  companyId: string;
+  name: string;
+  description: string | null;
+  price: string;
+  catalogTotalPrice: string;
+  totalDurationMin: number;
+  isActive: boolean;
+  serviceIds: string[];
+  items: ServicePackageItemDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface WorkingHoursDto {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
   breakStart?: string | null;
   breakEnd?: string | null;
+}
+
+export interface StaffServiceOverrideDto {
+  serviceId: string;
+  customPrice: string | null;
+  customDurationMin: number | null;
 }
 
 export interface StaffDto {
@@ -203,9 +252,12 @@ export interface StaffDto {
   email: string | null;
   phone: string | null;
   hasLogin: boolean;
+  telegramConnected?: boolean;
+  notifyTelegram?: boolean;
   isActive: boolean;
   isBookable: boolean;
   serviceIds: string[];
+  serviceOverrides?: StaffServiceOverrideDto[];
   workingHours: WorkingHoursDto[];
   createdAt: string;
   updatedAt: string;
@@ -227,6 +279,9 @@ export interface AppointmentDto {
   companyId: string;
   masterId: string;
   serviceId: string;
+  serviceIds?: string[];
+  packageId?: string | null;
+  packageName?: string | null;
   clientId: string;
   clientName: string;
   clientPhone: string;
@@ -278,9 +333,16 @@ export interface PublicCompanySummaryDto {
   businessType: BusinessType;
   phone: string | null;
   address: string | null;
+  description?: string | null;
+  brandColor?: string | null;
+  customDomain?: string | null;
+  instagramUrl?: string | null;
+  defaultLocale?: LocaleCode;
   timezone: string;
   currency: string;
   bookingEnabled: boolean;
+  clientCancelMinHours: number;
+  allowClientReschedule: boolean;
   maxAdvanceDays: number;
 }
 
@@ -294,15 +356,52 @@ export interface PublicServiceDto {
   prepaymentAmount?: string | null;
 }
 
+export interface PublicServicePackageDto {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string;
+  catalogTotalPrice: string;
+  totalDurationMin: number;
+  serviceIds: string[];
+  items: Array<{
+    serviceId: string;
+    name: string;
+    durationMin: number;
+    price: string;
+  }>;
+  requiresPrepayment?: boolean;
+  prepaymentAmount?: string | null;
+}
+
+export interface PublicMasterServiceOverrideDto {
+  serviceId: string;
+  price: string;
+  durationMin: number;
+}
+
 export interface PublicMasterDto {
+  biography: string;
+  specialties: string;
+  experienceYears: number | null;
+  portfolio: {
+    id: string;
+    kind: string;
+    caption: string;
+    isCover: boolean;
+    url: string;
+    posterUrl: string;
+  }[];
   id: string;
   name: string;
   serviceIds: string[];
+  serviceOverrides?: PublicMasterServiceOverrideDto[];
 }
 
 export interface PublicCompanyProfileDto {
   company: PublicCompanySummaryDto;
   services: PublicServiceDto[];
+  packages?: PublicServicePackageDto[];
   masters: PublicMasterDto[];
 }
 
@@ -331,6 +430,7 @@ export interface PublicBookedAppointmentDto {
 export interface PublicCreateAppointmentResultDto {
   appointment: PublicBookedAppointmentDto;
   manageUrl: string;
+  telegramBotUrl?: string | null;
   prepayment?: PublicPrepaymentBlockDto | null;
 }
 
@@ -344,16 +444,32 @@ export interface PlanDto {
   id: string;
   code: string;
   name: string;
+  description?: string | null;
   priceMonthly: string;
   currency: string;
   maxStaff: number;
+  maxServices?: number | null;
+  maxAppointmentsPerMonth?: number | null;
   maxRemindersPerMonth: number | null;
   featureAnalytics: boolean;
   featureAutoReminders: boolean;
   featurePrepayment: boolean;
+  featureCrmAdvanced?: boolean;
+  featureManualPayments?: boolean;
+  featureMultiCompany?: boolean;
+  featureCustomBranding?: boolean;
   isActive?: boolean;
   isPublic?: boolean;
+  isLegacy?: boolean;
   sortOrder: number;
+}
+
+export interface PaymentProofSummaryDto {
+  id: string;
+  fileName: string;
+  mime: string;
+  size: number;
+  createdAt: string;
 }
 
 export interface SubscriptionPaymentDto {
@@ -375,6 +491,7 @@ export interface SubscriptionPaymentDto {
   source: PaymentSource;
   reviewedAt: string | null;
   createdAt: string;
+  proofs?: PaymentProofSummaryDto[];
 }
 
 export interface BillingOverviewDto {
@@ -392,12 +509,22 @@ export interface BillingOverviewDto {
     activeStaffCount: number;
     maxStaff: number;
     isOverStaffLimit: boolean;
+    activeServicesCount: number;
+    maxServices: number | null;
+    isOverServicesLimit: boolean;
+    monthlyAppointmentsCount: number;
+    maxAppointmentsPerMonth: number | null;
+    isOverAppointmentsLimit: boolean;
+    monthlyRemindersCount: number;
+    maxRemindersPerMonth: number | null;
+    isOverRemindersLimit: boolean;
   };
   pendingClaim: SubscriptionPaymentDto | null;
   paymentInstructions: string;
 }
 
 export interface PublicPlatformDto {
+  trialDays: number;
   plans: PlanDto[];
   support: {
     phone: string;

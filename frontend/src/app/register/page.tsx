@@ -1,14 +1,15 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Scissors } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { AuthBootstrap, GuestGuard } from '@/components/layout/auth-bootstrap';
+import { AuthShell } from '@/components/layout/auth-shell';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -22,7 +23,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { registerOwner } from '@/lib/api/auth.api';
 import { getApiErrorMessage } from '@/lib/api/client';
-import { ru } from '@/lib/i18n/ru';
+import { getPublicPlatform } from '@/lib/api/billing.api';
+import { formatPriceKgs, ru } from '@/lib/i18n/ru';
 import { isValidPhoneInput, normalizePhoneE164OrNull } from '@/lib/phone';
 import type { BusinessType } from '@/types/api';
 
@@ -36,7 +38,7 @@ const registerSchema = z.object({
   phone: z
     .string()
     .trim()
-    .refine((val) => val.length === 0 || isValidPhoneInput(val), {
+    .refine((val) => val.length === 0 || val === '+996' || isValidPhoneInput(val), {
       message: ru.validation.phoneInvalid,
     }),
   password: z.string().min(8, ru.validation.passwordMin).max(128, ru.validation.passwordMax),
@@ -49,6 +51,33 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 function RegisterFormContent() {
   const router = useRouter();
+  const planId = useSearchParams().get('plan');
+  const [selection, setSelection] = useState<{ id: string; message: string } | null>(null);
+  useEffect(() => {
+    if (!planId) return;
+    let active = true;
+    void getPublicPlatform()
+      .then((platform) => {
+        const plan = platform.plans.find((row) => row.id === planId);
+        if (active)
+          setSelection({
+            id: planId,
+            message: plan
+              ? `Вы выбрали «${plan.name}» за ${formatPriceKgs(plan.priceMonthly)} в месяц. Сначала начнётся пробный период на ${platform.trialDays} дн. Переход на выбранный тариф оформляется отдельно в кабинете.`
+              : 'Выбранный тариф больше недоступен. После регистрации можно выбрать действующий тариф в кабинете.',
+          });
+      })
+      .catch(() => {
+        if (active)
+          setSelection({
+            id: planId,
+            message: 'Не удалось проверить выбранный тариф. Условия можно посмотреть в кабинете.',
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [planId]);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -90,20 +119,18 @@ function RegisterFormContent() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-4 py-10">
-      <div className="mb-6 flex items-center gap-2.5">
-        <Link href="/" className="flex items-center gap-2.5 font-semibold">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Scissors className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="text-xl font-bold">{ru.brand.name}</span>
-        </Link>
-      </div>
-
-      <Card className="w-full max-w-lg shadow-xs">
+    <AuthShell registration>
+      <Card className="w-full max-w-lg auth-card">
         <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold">{ru.auth.registerTitle}</CardTitle>
+          <CardTitle className="text-3xl font-semibold tracking-tight">
+            {ru.auth.registerTitle}
+          </CardTitle>
           <CardDescription>{ru.auth.registerSubtitle}</CardDescription>
+          {selection?.id === planId && selection && (
+            <p className="wrap-anywhere text-sm text-muted-foreground" role="status">
+              {selection.message}
+            </p>
+          )}
         </CardHeader>
 
         <CardContent>
@@ -279,7 +306,7 @@ function RegisterFormContent() {
           </Link>
         </CardFooter>
       </Card>
-    </main>
+    </AuthShell>
   );
 }
 
@@ -287,7 +314,9 @@ export default function RegisterPage() {
   return (
     <AuthBootstrap>
       <GuestGuard>
-        <RegisterFormContent />
+        <Suspense fallback={null}>
+          <RegisterFormContent />
+        </Suspense>
       </GuestGuard>
     </AuthBootstrap>
   );
