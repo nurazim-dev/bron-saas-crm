@@ -339,3 +339,5 @@ npm run test:e2e     # Runs Playwright Chromium E2E suite
 - 2026-11-17, U0: QA-001 resolved in public booking: persist client locale within the booking transaction, explicitly scoped by companyId. Staff CRM upsert contract retained; clients.service.ts formatting repaired. Full ordinary gate passed (155 tests), plus Chromium E2E 1/8/13. Extended redesign/media/security work remains pending; continuation: `docs/QA/STATE.md` and `docs/QA/UPGRADE_PLAN.md`.
 
 - 2026-11-17, post-U1 stabilization: restored QA-001 after its recurrence in the working tree. Fresh full ordinary gate passed (155 tests), Chromium E2E 8/13 passed. Next: U2; see docs/QA/STATE.md.
+
+Контрольная точка 16 декабря. Фаза 22 проверена локально. Подробности в PROGRESS.md.

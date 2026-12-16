@@ -77,7 +77,6 @@ function maskRecipientForLog(channel: NotificationChannel, recipient: string): s
 async function claimDueMessages(
   db: typeof prisma,
   currentNow: Date,
-  batchSize: number,
 ): Promise<ClaimedOutboxMessage[]> {
   return db.$transaction(async (tx) => {
     const claimed = await tx.$queryRaw<ClaimedOutboxMessage[]>(Prisma.sql`
@@ -86,8 +85,8 @@ async function claimDueMessages(
         FROM "OutboxMessage"
         WHERE "status" = 'PENDING'::"OutboxStatus"
           AND "scheduledFor" <= ${currentNow}
-        ORDER BY "scheduledFor" ASC, "createdAt" ASC
-        LIMIT ${batchSize}
+        ORDER BY "scheduledFor" ASC, "createdAt" ASC, "id" ASC
+        LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
       UPDATE "OutboxMessage" AS m
@@ -190,92 +189,87 @@ export async function runOutboxDispatcherOnce(
     failed: 0,
   };
 
-  const claimed = await claimDueMessages(db, currentNow, batchSize);
-  summary.claimed = claimed.length;
-
-  for (const msg of claimed) {
-    const hook = recheckHooks.get(msg.kind);
-    if (hook) {
-      const recheck = await hook(db, msg, currentNow);
-      if (recheck.skip) {
-        await db.outboxMessage.update({
-          where: { id: msg.id },
-          data: {
-            status: OutboxStatus.SKIPPED,
-            lockedAt: null,
-            lastError: recheck.reason,
-            updatedAt: currentNow,
-          },
-        });
-        summary.skipped += 1;
-        continue;
-      }
-    }
-
-    try {
-      await deliverMessage(msg, registry);
-      await db.outboxMessage.update({
-        where: { id: msg.id },
-        data: {
-          status: OutboxStatus.SENT,
-          attempts: msg.attempts + 1,
-          sentAt: currentNow,
-          lockedAt: null,
-          lastError: null,
-          updatedAt: currentNow,
+  // A crashed worker may already have submitted to the provider. Quarantine for
+  // manual reconciliation instead of silently resending an ambiguous delivery.
+  await db.outboxMessage.updateMany({
+    where: { status: OutboxStatus.PROCESSING, lockedAt: { lte: addMinutesUtc(currentNow, -15) } },
+    data: {
+      status: OutboxStatus.FAILED,
+      lastError: 'DELIVERY_UNKNOWN',
+      lockedAt: null,
+      updatedAt: currentNow,
+    },
+  });
+  for (let i = 0; i < batchSize; i++) {
+    const [msg] = await claimDueMessages(db, currentNow);
+    if (!msg) break;
+    summary.claimed++;
+    const finish = async (
+      data: Prisma.OutboxMessageUpdateManyMutationInput,
+      outcome: Exclude<keyof DispatcherRunSummary, 'claimed'>,
+    ) => {
+      const changed = await db.outboxMessage.updateMany({
+        where: {
+          id: msg.id,
+          companyId: msg.companyId,
+          status: OutboxStatus.PROCESSING,
+          lockedAt: currentNow,
+          attempts: msg.attempts,
         },
+        data: { ...data, updatedAt: currentNow, lockedAt: null },
       });
-      summary.sent += 1;
+      if (changed.count) summary[outcome]++;
+    };
+    const attempts = msg.attempts + 1;
+    let skipReason: string | undefined;
+    try {
+      const hook = recheckHooks.get(msg.kind);
+      if (hook) {
+        const result = await hook(db, msg, currentNow);
+        if (result.skip) skipReason = result.reason;
+      }
+      if (
+        (msg.channel === 'WHATSAPP' || msg.channel === 'SMS') &&
+        !registry.clientMessage.isConfigured
+      ) {
+        skipReason ??= 'PROVIDER_NOT_CONFIGURED';
+      }
+      if (skipReason === undefined) await deliverMessage(msg, registry);
     } catch (err) {
       const { isPermanent, sanitizedMessage } = classifyProviderError(err);
-      const nextAttempts = msg.attempts + 1;
-      const exhausted = isPermanent || nextAttempts >= msg.maxAttempts;
-
-      if (exhausted) {
-        await db.outboxMessage.update({
-          where: { id: msg.id },
-          data: {
-            status: OutboxStatus.FAILED,
-            attempts: nextAttempts,
-            lockedAt: null,
-            lastError: sanitizedMessage,
-            updatedAt: currentNow,
-          },
-        });
-        summary.failed += 1;
-      } else {
-        const backoffIdx = Math.min(nextAttempts - 1, RETRY_BACKOFF_MINUTES.length - 1);
-        const backoffMinutes = RETRY_BACKOFF_MINUTES[backoffIdx] ?? 720;
-        const nextScheduledFor = addMinutesUtc(currentNow, backoffMinutes);
-
-        await db.outboxMessage.update({
-          where: { id: msg.id },
-          data: {
-            status: OutboxStatus.PENDING,
-            attempts: nextAttempts,
-            scheduledFor: nextScheduledFor,
-            lockedAt: null,
-            lastError: sanitizedMessage,
-            updatedAt: currentNow,
-          },
-        });
-        summary.retried += 1;
-      }
-
+      const exhausted = isPermanent || attempts >= msg.maxAttempts;
+      const minutes = RETRY_BACKOFF_MINUTES[attempts - 1] ?? 720;
+      await finish(
+        {
+          status: exhausted ? OutboxStatus.FAILED : OutboxStatus.PENDING,
+          attempts,
+          lastError: sanitizedMessage,
+          ...(!exhausted ? { scheduledFor: addMinutesUtc(currentNow, minutes) } : {}),
+        },
+        exhausted ? 'failed' : 'retried',
+      );
       logger.warn(
         {
           outboxId: msg.id,
           kind: msg.kind,
           channel: msg.channel,
           recipient: maskRecipientForLog(msg.channel, msg.recipient),
-          attempts: nextAttempts,
+          attempts,
           isPermanent,
           exhausted,
         },
         'Outbox delivery failed',
       );
+      continue;
     }
+    // A database failure after provider acceptance must not become a provider retry.
+    if (skipReason !== undefined)
+      await finish({ status: OutboxStatus.SKIPPED, lastError: skipReason }, 'skipped');
+    else
+      await finish(
+        { status: OutboxStatus.SENT, attempts, sentAt: currentNow, lastError: null },
+        'sent',
+      );
   }
-
   return summary;
 }

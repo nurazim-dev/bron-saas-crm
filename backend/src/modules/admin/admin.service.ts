@@ -1059,69 +1059,60 @@ export async function listAdminOutbox(query: AdminOutboxQuery) {
   };
 }
 
-export async function retryAdminOutboxMessage(
+async function changeOutboxStatus(
   adminId: string,
   outboxId: string,
-  auditContext?: AuditRequestContext,
+  retry: boolean,
+  context?: AuditRequestContext,
 ) {
-  const existing = await prismaUnfiltered.outboxMessage.findUnique({ where: { id: outboxId } });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Outbox message not found');
-  }
-
-  const currentNow = clockNow();
-  const updated = await prismaUnfiltered.outboxMessage.update({
-    where: { id: outboxId },
-    data: {
-      status: OutboxStatus.PENDING,
-      scheduledFor: currentNow,
-      lockedAt: null,
-      lastError: null,
-    },
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.outboxMessage.findUnique({
+      where: { id: outboxId },
+      select: { companyId: true, status: true, updatedAt: true },
+    });
+    if (!existing) throw new AppError('NOT_FOUND', 404, 'Outbox message not found');
+    const status = retry ? OutboxStatus.PENDING : OutboxStatus.CANCELLED;
+    const changed = await tx.outboxMessage.updateMany({
+      where: {
+        id: outboxId,
+        companyId: existing.companyId,
+        updatedAt: existing.updatedAt,
+        status: { equals: existing.status, in: retry ? ['FAILED'] : ['PENDING', 'FAILED'] },
+      },
+      data: {
+        status,
+        lockedAt: null,
+        ...(retry ? { scheduledFor: clockNow(), lastError: null } : {}),
+      },
+    });
+    if (!changed.count)
+      throw new AppError('CONFLICT', 409, 'Состояние сообщения изменилось или действие недоступно');
+    await audit(tx, {
+      actorType: AuditActor.ADMIN,
+      actorId: adminId,
+      companyId: existing.companyId,
+      action: retry ? 'admin.outbox_retry' : 'admin.outbox_cancel',
+      entityType: 'OutboxMessage',
+      entityId: outboxId,
+      context,
+    });
+    return { id: outboxId, status };
   });
-
-  await audit(prisma, {
-    actorType: AuditActor.ADMIN,
-    actorId: adminId,
-    companyId: existing.companyId,
-    action: 'admin.outbox_retry',
-    entityType: 'OutboxMessage',
-    entityId: outboxId,
-    context: auditContext,
-  });
-
-  return { id: updated.id, status: updated.status };
 }
 
-export async function cancelAdminOutboxMessage(
+export function retryAdminOutboxMessage(
   adminId: string,
   outboxId: string,
-  auditContext?: AuditRequestContext,
+  context?: AuditRequestContext,
 ) {
-  const existing = await prismaUnfiltered.outboxMessage.findUnique({ where: { id: outboxId } });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Outbox message not found');
-  }
-
-  const updated = await prismaUnfiltered.outboxMessage.update({
-    where: { id: outboxId },
-    data: {
-      status: OutboxStatus.CANCELLED,
-      lockedAt: null,
-    },
-  });
-
-  await audit(prisma, {
-    actorType: AuditActor.ADMIN,
-    actorId: adminId,
-    companyId: existing.companyId,
-    action: 'admin.outbox_cancel',
-    entityType: 'OutboxMessage',
-    entityId: outboxId,
-    context: auditContext,
-  });
-
-  return { id: updated.id, status: updated.status };
+  return changeOutboxStatus(adminId, outboxId, true, context);
+}
+export function cancelAdminOutboxMessage(
+  adminId: string,
+  outboxId: string,
+  context?: AuditRequestContext,
+) {
+  return changeOutboxStatus(adminId, outboxId, false, context);
 }
 
 export async function listAdminAuditLogs(query: AdminAuditQuery) {
