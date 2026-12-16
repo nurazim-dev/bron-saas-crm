@@ -63,6 +63,9 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        BACKEND_INTERNAL_URL: http://api:4000
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set the public HTTPS URL}
     restart: unless-stopped
     env_file:
       - ./frontend/.env.production
