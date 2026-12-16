@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
 import sharp from 'sharp';
 import request from 'supertest';
@@ -68,6 +69,101 @@ describe('Phase 4 Manual Payments: BusinessPayment, PaymentProof, Admin isolatio
     await disconnectPrisma();
   });
 
+  it('serializes competing appointment refunds', async () => {
+    const owner = await registerCompanyOwner('Refund company', 'concurrent@example.test');
+    const companyId = owner.company.id;
+    const appointment = await createAppointmentFactory({
+      companyId,
+      masterId: owner.user.id,
+      serviceId: (await createServiceFactory(companyId)).id,
+    });
+    const post = (kind: string, amount: string) =>
+      request(app)
+        .post('/api/v1/payments')
+        .set('Authorization', 'Bearer ' + owner.accessToken)
+        .send({
+          appointmentId: appointment.id,
+          kind,
+          amount,
+          method: 'CASH',
+          confirmImmediately: true,
+        });
+    await post('PAYMENT', '100.20').expect(201);
+    const results = await Promise.all([post('REFUND', '60.20'), post('REFUND', '60.20')]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    await post('REFUND', '40.00').expect(201);
+    await post('REFUND', '0.01').expect(409);
+  });
+
+  it('deduplicates expenses, isolates voids and keeps exact totals above a single row limit', async () => {
+    setClock(new FakeClock('2026-11-19T20:00:00.000Z'));
+    const owner = await registerCompanyOwner('Expense company', 'expense@example.test');
+    const other = await registerCompanyOwner('Other', 'other@example.test');
+    const auth = { Authorization: 'Bearer ' + owner.accessToken };
+    const companyId = owner.company.id;
+    const date = '2026-11-20';
+    const base = '/api/v1/payments/expenses';
+    const range = { from: date, to: date };
+    const data = { category: 'Аренда', amount: '200.30', spentOn: date, requestId: randomUUID() };
+    const add = () => request(app).post(base).set(auth).send(data).expect(201);
+    const [first, second] = await Promise.all([add(), add()]);
+    expect(first.body).toEqual(second.body);
+    const id = (first.body as { data: { id: string } }).data.id;
+    await request(app)
+      .post(base)
+      .set(auth)
+      .send({ ...data, amount: '1' })
+      .expect(409);
+    await request(app)
+      .post(base)
+      .set(auth)
+      .send({ ...data, spentOn: '2026-11-21' })
+      .expect(400);
+    await request(app)
+      .post(base)
+      .set(auth)
+      .send({ ...data, spentOn: '2026-02-31' })
+      .expect(400);
+    const service = await createServiceFactory(companyId);
+    for (const hour of [1, 3])
+      await createAppointmentFactory({
+        companyId,
+        masterId: owner.user.id,
+        serviceId: service.id,
+        status: 'COMPLETED',
+        price: '60000000.13',
+        startAt: DateTime.fromISO(date, { zone: 'Asia/Bishkek' }).plus({ hours: hour }).toJSDate(),
+      });
+    const summary = async () =>
+      (
+        (await request(app).get('/api/v1/payments/summary').set(auth).query(range).expect(200))
+          .body as { data: unknown }
+      ).data;
+    expect(await summary()).toMatchObject({
+      expenseCount: 1,
+      recordedExpenses: '200.30',
+      netAfterExpenses: '-200.30',
+      completedAppointmentsEstimate: '120000000.26',
+    });
+    const voidRow = (token: string) =>
+      request(app)
+        .post(base + '/' + id + '/void')
+        .set('Authorization', 'Bearer ' + token)
+        .send({ reason: 'Ошибка суммы' });
+    await voidRow(other.accessToken).expect(404);
+    const both = await Promise.all([voidRow(owner.accessToken), voidRow(owner.accessToken)]);
+    expect(both.map((r) => r.status).sort()).toEqual([204, 409]);
+    expect(await summary()).toMatchObject({
+      expenseCount: 0,
+      recordedExpenses: '0.00',
+      netAfterExpenses: '0.00',
+    });
+    const history = await request(app).get(base).set(auth).query(range).expect(200);
+    expect(history.body).toMatchObject({
+      data: [{ voidReason: 'Ошибка суммы', amount: '200.30' }],
+    });
+    expect(await prisma.auditLog.count({ where: { companyId, entityId: id } })).toBe(2);
+  });
   it('tracks partial payments, prepayments, refunds, proofs without auto-confirm, and atomic confirm/reject', async () => {
     setClock(new FakeClock('2026-11-19T10:00:00.000Z'));
 

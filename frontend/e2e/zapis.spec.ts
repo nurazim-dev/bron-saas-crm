@@ -44,7 +44,7 @@ async function advanceUntilSlotsAvailable(page: Page): Promise<number> {
   return 0;
 }
 
-test.describe('Zapis.kg End-to-End Suite', () => {
+test.describe('Zapis KG End-to-End Suite', () => {
   test('E2E 1: Owner registers -> creates service -> adds master -> sets working hours -> copies public link -> client books via /b/[slug] -> owner sees appointment on schedule and cancels/manages it', async ({
     browser,
   }) => {
@@ -153,6 +153,28 @@ test.describe('Zapis.kg End-to-End Suite', () => {
     await clientPage.locator('#public-client-phone').fill('0555 777 888');
     await clientPage.locator('#public-client-note').fill('Комментарий из E2E');
     await clientPage.locator('#public-consent').check();
+    await expect(clientPage.getByText(/Отменить или перенести до/)).toBeVisible();
+    // Lose the successful response after the API has committed the appointment.
+    const endpoint = '**/public/companies/*/appointments';
+    let committed = false;
+    await clientPage.route(
+      endpoint,
+      async (route) => {
+        const response = await route.fetch();
+        committed = response.status() === 201 && !!route.request().headers()['idempotency-key'];
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: 'UNAVAILABLE', message: 'Retry' } },
+        });
+      },
+      { times: 1 },
+    );
+    const lost = clientPage.waitForResponse(
+      (r) => r.url().endsWith('/appointments') && r.status() === 503,
+    );
+    await clientPage.getByRole('button', { name: 'Записаться' }).click();
+    await lost;
+    expect(committed).toBe(true);
     await clientPage.getByRole('button', { name: 'Записаться' }).click();
 
     // Step 5: Confirmation screen
@@ -993,10 +1015,17 @@ test.describe('Zapis.kg End-to-End Suite', () => {
     const manifestRes = await request.get('http://localhost:3000/manifest.webmanifest');
     expect(manifestRes.status()).toBe(200);
     const manifestJson = (await manifestRes.json()) as {
+      short_name: string;
       start_url: string;
       display: string;
       icons: Array<{ src: string }>;
     };
+    expect(manifestJson.short_name).toBe('Zapis KG');
+    for (const item of manifestJson.icons) {
+      const icon = await request.get(item.src);
+      expect(icon.status()).toBe(200);
+      expect(icon.headers()['content-type']).toContain('image/png');
+    }
     expect(manifestJson.start_url).toBe('/dashboard');
     expect(manifestJson.display).toBe('standalone');
     expect(manifestJson.icons.length).toBeGreaterThanOrEqual(2);

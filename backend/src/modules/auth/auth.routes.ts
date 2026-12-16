@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { Router } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { verifyCookieOrigin } from '../../middleware/origin-check.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import {
   authRateLimiter,
   forgotPasswordEmailRateLimiter,
@@ -63,7 +62,7 @@ authRouter.get('/companies', authenticate, listCompaniesController);
 authRouter.post(
   '/companies',
   authenticate,
-  requireRole(Role.OWNER),
+  requirePermission('organization.manage'),
   authRateLimiter,
   validate({ body: createAdditionalCompanyBodySchema }),
   createAdditionalCompanyController,

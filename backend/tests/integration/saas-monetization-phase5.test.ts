@@ -403,6 +403,21 @@ describe('Phase 5 SaaS Monetization: FREE/BUSINESS/PRO matrix, limits, legacy ST
     expect(pubFail.status).toBe(402);
     expect((pubFail.body as { error: { code: string } }).error.code).toBe('PLAN_LIMIT_REACHED');
 
+    // Two distinct starts in another billing month race for the last allowance.
+    const compete = (hour: string) =>
+      request(app)
+        .post('/api/v1/appointments')
+        .set('Authorization', 'Bearer ' + owner.accessToken)
+        .send({
+          masterId: owner.user.id,
+          serviceId: svc1Id,
+          startAt: '2026-12-12T' + hour + ':00:00.000Z',
+          clientName: 'Проверка лимита',
+          clientPhone: '+996555300004',
+        });
+    const outcomes = await Promise.all([compete('05'), compete('07')]);
+    expect(outcomes.map((r) => r.status).sort()).toEqual([201, 402]);
+
     // Admin live updates TEST_MINI limits -> immediately unlocks creation
     const patchRes = await request(app)
       .patch(`/api/v1/admin/plans/${miniPlanId}`)

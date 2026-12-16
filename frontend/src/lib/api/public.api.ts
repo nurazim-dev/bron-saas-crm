@@ -29,6 +29,7 @@ export interface CreatePublicAppointmentPayload {
   clientName: string;
   clientPhone: string;
   clientNote?: string | null;
+  maxPrice?: string;
   consentAccepted: boolean;
   locale?: 'RU' | 'KY' | 'EN';
   website?: string;
@@ -86,10 +87,12 @@ export async function getPublicAvailability(
 export async function createPublicAppointment(
   slug: string,
   payload: CreatePublicAppointmentPayload,
+  key: string,
 ): Promise<PublicCreateAppointmentResultDto> {
   const res = await publicHttpClient.post<ApiSuccessEnvelope<PublicCreateAppointmentResultDto>>(
     `/companies/${encodeURIComponent(slug)}/appointments`,
     payload,
+    { headers: { 'Idempotency-Key': key } },
   );
   return res.data.data;
 }
@@ -132,7 +135,7 @@ export interface PublicManageAppointmentDto {
     canReschedule: boolean;
     rescheduleDisabledReason: ManageDisableReason | null;
   };
-  telegramBotUrl?: string;
+  telegramBotUrl?: string | null;
   prepayment?: PublicPrepaymentBlockDto | null;
 }
 

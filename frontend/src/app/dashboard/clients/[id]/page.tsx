@@ -43,12 +43,14 @@ import {
 } from '@/lib/api/clients.api';
 import { getApiErrorMessage } from '@/lib/api/client';
 import { ru } from '@/lib/i18n/ru';
+import { formatDateInCompanyTz, formatDateTimeInCompanyTz } from '@/lib/datetime';
 import { useAuthStore } from '@/stores/auth.store';
 
 export default function DashboardClientDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params.id;
+  const timezone = useAuthStore((s) => s.company?.timezone ?? 'Asia/Bishkek');
   const user = useAuthStore((s) => s.user);
   const isImpersonating = useAuthStore((s) => s.isImpersonating);
   const isOwner = user?.role === 'OWNER' && !isImpersonating;
@@ -61,6 +63,8 @@ export default function DashboardClientDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [email, setEmail] = useState('');
+  const [locale, setLocale] = useState<ClientDetailDto['client']['locale']>('RU');
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
@@ -82,6 +86,8 @@ export default function DashboardClientDetailPage() {
         setDetail(res);
         setCompanyTags(allTags);
         setName(res.client.name);
+        setEmail(res.client.email ?? '');
+        setLocale(res.client.locale);
         setNotes(res.client.notes ?? '');
         setError(null);
       })
@@ -121,6 +127,8 @@ export default function DashboardClientDetailPage() {
     try {
       await updateClient(detail.client.id, {
         name: name.trim(),
+        email: email.trim() || null,
+        locale,
         notes: notes.trim() ? notes.trim() : null,
       });
       toast.success('Данные клиента сохранены');
@@ -293,8 +301,14 @@ export default function DashboardClientDetailPage() {
         </Card>
         <Card>
           <CardHeader className="pb-1">
-            <CardDescription>Общая выручка</CardDescription>
+            <CardDescription>Стоимость завершённых визитов</CardDescription>
             <CardTitle className="text-2xl">{client.stats.totalSpent} сом</CardTitle>
+            {isOwner && client.confirmedNetKgs !== undefined && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Подтверждено за вычетом возвратов ·{' '}
+                <strong className="text-foreground">{client.confirmedNetKgs} сом</strong>
+              </p>
+            )}
           </CardHeader>
         </Card>
         <Card>
@@ -302,9 +316,9 @@ export default function DashboardClientDetailPage() {
             <CardDescription>Следующий / последний визит</CardDescription>
             <CardTitle className="text-sm font-semibold">
               {client.stats.nextAppointmentAt
-                ? `След.: ${new Date(client.stats.nextAppointmentAt).toLocaleDateString('ru-RU')}`
+                ? `След.: ${formatDateInCompanyTz(client.stats.nextAppointmentAt, timezone)}`
                 : client.stats.lastVisitAt
-                  ? `Посл.: ${new Date(client.stats.lastVisitAt).toLocaleDateString('ru-RU')}`
+                  ? `Посл.: ${formatDateInCompanyTz(client.stats.lastVisitAt, timezone)}`
                   : 'Нет визитов'}
             </CardTitle>
           </CardHeader>
@@ -330,6 +344,32 @@ export default function DashboardClientDetailPage() {
                 />
               </div>
               <div className="space-y-1">
+                {isOwner && !isAnonymized && (
+                  <div className="space-y-2 pb-3">
+                    <Label htmlFor="client-email">Электронная почта</Label>
+                    <Input
+                      type="email"
+                      maxLength={254}
+                      id="client-email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                    <Label htmlFor="client-lang">Язык клиента</Label>
+                    <select
+                      id="client-lang"
+                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                      value={locale}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === 'RU' || v === 'KY' || v === 'EN') setLocale(v);
+                      }}
+                    >
+                      <option value="RU">Русский</option>
+                      <option value="KY">Кыргызча</option>
+                      <option value="EN">English</option>
+                    </select>
+                  </div>
+                )}
                 <Label htmlFor="client-notes">Внутренние заметки</Label>
                 <Textarea
                   id="client-notes"
@@ -414,7 +454,7 @@ export default function DashboardClientDetailPage() {
                         {a.service.name} — {a.master.name}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {new Date(a.startAt).toLocaleString('ru-RU')} • {a.price} сом
+                        {formatDateTimeInCompanyTz(a.startAt, timezone)} • {a.price} сом
                       </div>
                       {a.clientNote && (
                         <div className="mt-1 text-xs text-muted-foreground">

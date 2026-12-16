@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useBookingRetry } from '@/lib/api/use-booking-retry';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -703,6 +704,7 @@ function AppointmentFormDialogInner({
   const [slotsRefreshKey, setSlotsRefreshKey] = useState(0);
 
   const [formError, setFormError] = useState<string | null>(null);
+  const retry = useBookingRetry();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [clientSuggestions, setClientSuggestions] = useState<ClientListItemDto[]>([]);
   const [selectedClientBlocked, setSelectedClientBlocked] = useState(false);
@@ -865,17 +867,17 @@ function AppointmentFormDialogInner({
         ...(price.trim().length > 0 ? { price: price.trim() } : {}),
       };
 
+      const payload = selectedPackage
+        ? { ...baseFields, packageId: selectedPackage.id }
+        : { ...baseFields, serviceId, serviceIds: selectedServiceIds };
       const saved = editingAppointment
         ? await updateAppointment(editingAppointment.id, {
             ...baseFields,
             serviceId,
             serviceIds: selectedServiceIds,
           })
-        : await createAppointment(
-            selectedPackage
-              ? { ...baseFields, packageId: selectedPackage.id }
-              : { ...baseFields, serviceId, serviceIds: selectedServiceIds },
-          );
+        : await createAppointment(payload, retry.keyFor(payload));
+      retry.clear();
 
       toast.success(
         editingAppointment

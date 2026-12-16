@@ -23,7 +23,7 @@ export default function TermsPage() {
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/" className="text-sm font-semibold text-primary hover:underline">
-          ← Zapis.kg
+          ← Zapis KG
         </Link>
         <PublicLangSwitcher lang={lang} onChange={setLang} />
       </div>
@@ -39,7 +39,7 @@ export default function TermsPage() {
           {lang === 'ky' ? (
             <>
               <p>
-                <strong>1. Кызмат көрсөтүү предмети:</strong> Zapis.kg барбершопторго жана сулуулук
+                <strong>1. Кызмат көрсөтүү предмети:</strong> Zapis KG барбершопторго жана сулуулук
                 салондоруна онлайн-жазылуу жана CRM кызматын «болгонундай» (as-is) сунуштайт.
               </p>
               <p>
@@ -55,7 +55,7 @@ export default function TermsPage() {
           ) : (
             <>
               <p>
-                <strong>1. Предмет соглашения:</strong> Платформа Zapis.kg предоставляет барбершопам
+                <strong>1. Предмет соглашения:</strong> Платформа Zapis KG предоставляет барбершопам
                 и салонам красоты доступ к системе онлайн-записи и CRM.
               </p>
               <p>

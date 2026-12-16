@@ -15,13 +15,14 @@ export type ErrorCode =
   | 'BOOKING_NOT_ALLOWED'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'PRICE_CHANGED'
   | 'SLOT_ALREADY_BOOKED'
   | 'HAS_UPCOMING_APPOINTMENTS'
   | 'INVALID_STATUS_TRANSITION'
   | 'SLOT_NOT_AVAILABLE'
   | 'CHANGE_NOT_ALLOWED'
   | 'INVALID_OR_EXPIRED_TOKEN'
-  | 'SUBSCRIPTION_REQUIRED'
+  | 'SUBSCRIPTION_LOCKED'
   | 'PLAN_LIMIT_REACHED'
   | 'FEATURE_NOT_IN_PLAN'
   | 'PAYMENT_CLAIM_PENDING'
@@ -340,6 +341,8 @@ export interface PublicCompanySummaryDto {
   timezone: string;
   currency: string;
   bookingEnabled: boolean;
+  clientCancelMinHours: number;
+  allowClientReschedule: boolean;
   maxAdvanceDays: number;
 }
 
@@ -378,13 +381,6 @@ export interface PublicMasterServiceOverrideDto {
 }
 
 export interface PublicMasterDto {
-  workingHours: {
-    dayOfWeek: number;
-    startTime: string;
-    endTime: string;
-    breakStart: string | null;
-    breakEnd: string | null;
-  }[];
   biography: string;
   specialties: string;
   experienceYears: number | null;
@@ -434,7 +430,7 @@ export interface PublicBookedAppointmentDto {
 export interface PublicCreateAppointmentResultDto {
   appointment: PublicBookedAppointmentDto;
   manageUrl: string;
-  telegramBotUrl?: string;
+  telegramBotUrl?: string | null;
   prepayment?: PublicPrepaymentBlockDto | null;
 }
 
@@ -528,6 +524,7 @@ export interface BillingOverviewDto {
 }
 
 export interface PublicPlatformDto {
+  trialDays: number;
   plans: PlanDto[];
   support: {
     phone: string;

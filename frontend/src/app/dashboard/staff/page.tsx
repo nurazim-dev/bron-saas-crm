@@ -251,9 +251,11 @@ function StaffManagerContent() {
     try {
       const link = await createStaffTelegramLinkCode(member.id);
       setTelegramLinksByStaffId((prev) => ({ ...prev, [member.id]: link }));
-      if (link.deepLink) {
-        await navigator.clipboard.writeText(link.deepLink).catch(() => undefined);
+      if (!link.deepLink) {
+        toast.error('Ссылка недоступна. Имя Telegram-бота не настроено.');
+        return;
       }
+      await navigator.clipboard?.writeText(link.deepLink).catch(() => undefined);
       toast.success(`Ссылка привязки Telegram для ${member.name} создана`);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
@@ -975,7 +977,7 @@ function StaffManagerContent() {
                             >
                               <a
                                 href={`https://wa.me/?text=${encodeURIComponent(
-                                  `Ссылка для сброса пароля Zapis.kg (действует 60 минут): ${generatedResetLink.url}`,
+                                  `Ссылка для сброса пароля Zapis KG (действует 60 минут): ${generatedResetLink.url}`,
                                 )}`}
                                 target="_blank"
                                 rel="noopener noreferrer"

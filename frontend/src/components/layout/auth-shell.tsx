@@ -1,14 +1,12 @@
+import { BrandLogo } from './brand-logo';
 import Link from 'next/link';
-import { ArrowUpRight, CalendarDays, Scissors } from 'lucide-react';
+import { ArrowUpRight, CalendarDays } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export function Brand() {
   return (
-    <Link href="/" className="brand" aria-label="Zapis.kg — главная">
-      <span className="brand-mark">
-        <Scissors size={21} aria-hidden="true" />
-      </span>
-      Zapis<span className="text-primary">.kg</span>
+    <Link href="/" className="brand" aria-label="Zapis KG — главная">
+      <BrandLogo />
     </Link>
   );
 }
@@ -39,7 +37,7 @@ export function AuthShell({
           </div>
         </div>
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm">
-          О сервисе Zapis.kg <ArrowUpRight size={16} aria-hidden="true" />
+          О сервисе Zapis KG <ArrowUpRight size={16} aria-hidden="true" />
         </Link>
       </aside>
       <div className="auth-form-area">

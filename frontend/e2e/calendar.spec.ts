@@ -3,6 +3,10 @@ import { DateTime } from 'luxon';
 import { getCalendarPeriod, shiftCalendarDate } from '../src/lib/datetime';
 
 test('Calendar periods respect DST, leap years and month boundaries', () => {
+  const agenda = getCalendarPeriod('2028-02-28', 'agenda', 'Asia/Bishkek');
+  expect(agenda.dates).toHaveLength(7);
+  expect(agenda.dates.at(-1)).toBe('2028-03-05');
+  expect(shiftCalendarDate('2028-02-28', 'agenda', 1, 'Asia/Bishkek')).toBe('2028-03-06');
   const spring = getCalendarPeriod('2026-03-08', 'day', 'America/New_York');
   expect(DateTime.fromISO(spring.toUtc).diff(DateTime.fromISO(spring.fromUtc), 'hours').hours).toBe(
     23,
@@ -87,7 +91,7 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({
-    path: '../artifacts/bron-phase2/week-desktop.png',
+    path: '../.tmp/calendar-qa/bron-phase2/week-desktop.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -100,7 +104,7 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await page.screenshot({
-      path: `../artifacts/bron-phase2/month-${width}.png`,
+      path: `../.tmp/calendar-qa/bron-phase2/month-${width}.png`,
       fullPage: true,
       animations: 'disabled',
     });
@@ -110,7 +114,7 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   await expect(page.getByRole('region', { name: 'Записи по дням' })).toBeVisible();
   await expect(page.getByRole('button').filter({ hasText: 'Клиент календаря' })).toBeVisible();
   await page.screenshot({
-    path: '../artifacts/bron-phase2/day-mobile.png',
+    path: '../.tmp/calendar-qa/bron-phase2/day-mobile.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -129,11 +133,15 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   await page.setViewportSize({ width: 1440, height: 1000 });
   const source = page.locator('button[draggable="true"]').filter({ hasText: 'Клиент календаря' });
   const target = page.getByRole('button', { name: /Владелец календаря • 14:00/ });
+  await target.scrollIntoViewIfNeeded();
+  await expect(source).toBeInViewport();
   await source.dragTo(target);
   await expect(page.getByRole('dialog')).toContainText('Перенести запись?');
   await page.getByRole('button', { name: 'Отмена', exact: true }).click();
   const unchanged = await page.request.get(`/api/v1/appointments/${appointment.id}`, { headers });
   expect((await unchanged.json()).data.startAt).toBe(appointment.startAt);
+  await target.scrollIntoViewIfNeeded();
+  await expect(source).toBeInViewport();
   await source.dragTo(target);
   await page.getByRole('button', { name: 'Подтвердить перенос' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -146,7 +154,7 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   expect(movedBody.price).toBe(appointment.price);
   expect(movedBody.serviceIds).toEqual(appointment.serviceIds);
   await page.screenshot({
-    path: '../artifacts/bron-drag/moved-desktop.png',
+    path: '../.tmp/calendar-qa/bron-drag/moved-desktop.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -187,6 +195,23 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   ).toBe(movedBody.startAt);
   await page.setViewportSize({ width: 390, height: 844 });
 
+  await page.getByRole('button', { name: 'Список', exact: true }).click();
+  const agenda = page.getByRole('region', { name: 'Список визитов' });
+  await expect(agenda.getByText('Клиент календаря')).toBeVisible();
+  await page.getByLabel('Фильтр по статусу').selectOption('CANCELLED');
+  await expect(agenda.getByText('Нет записей за семь дней')).toBeVisible();
+  await page.getByRole('button', { name: 'Сбросить фильтры' }).click();
+  const visit = agenda.getByRole('button').filter({ hasText: 'Клиент календаря' });
+  await visit.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText('Клиент календаря');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'День', exact: true }).click();
+
+  await expect(
+    page.getByRole('region', { name: 'Записи по дням' }).getByText('Клиент календаря'),
+  ).toBeVisible();
+
   // Simulate a two-page response to verify the calendar does not stop at page 1.
   let secondPageLoaded = false;
   await page.route('**/api/v1/appointments?**', async (route) => {
@@ -203,6 +228,7 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   await page.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect.poll(() => secondPageLoaded).toBe(true);
   await expect(page.getByRole('button').filter({ hasText: 'Клиент календаря' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
   await page.unroute('**/api/v1/appointments?**');
   await page.route('**/api/v1/appointments?**', (route) =>
     route.fulfill({
@@ -212,6 +238,7 @@ test('Calendar: real appointments, filters, day/week/month, mobile and retry', a
   );
   await page.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Попробовать снова', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
   await page.unroute('**/api/v1/appointments?**');
   await page.getByRole('button', { name: 'Попробовать снова', exact: true }).click();
   await expect(page.getByRole('button').filter({ hasText: 'Клиент календаря' })).toBeVisible();

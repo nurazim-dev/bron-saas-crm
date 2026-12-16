@@ -179,12 +179,14 @@ function AdminOutboxContent() {
                     </div>
                     {item.lastError && (
                       <div className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive">
-                        {item.lastError}
+                        {item.lastError === 'DELIVERY_UNKNOWN'
+                          ? 'Результат неизвестен. Перед повтором проверьте отправку у провайдера.'
+                          : item.lastError}
                       </div>
                     )}
                   </div>
                   <div className="flex gap-2">
-                    {(item.status === 'FAILED' || item.status === 'CANCELLED') && (
+                    {item.status === 'FAILED' && (
                       <Button
                         size="sm"
                         variant="outline"

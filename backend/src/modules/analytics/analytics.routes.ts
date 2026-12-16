@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate, getAuthActor } from '../../middleware/authenticate.js';
 import { requireFeature } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { getValidatedQuery, validate } from '../../middleware/validate.js';
 import {
   type AnalyticsRangeQuery,
@@ -29,7 +28,7 @@ analyticsRouter.use(authenticate);
 // MASTER own summary (ungated by featureAnalytics, forced to actor.userId)
 analyticsRouter.get(
   '/me/summary',
-  requireRole(Role.OWNER, Role.MASTER),
+  requirePermission('reports.personal'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
     const actor = getAuthActor(req);
@@ -44,7 +43,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/summary',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -57,7 +56,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/timeseries',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsTimeseriesQuerySchema }),
   async (req, res) => {
@@ -70,7 +69,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/services',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -83,7 +82,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/masters',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -96,7 +95,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/heatmap',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -109,7 +108,7 @@ analyticsRouter.get(
 
 analyticsRouter.get(
   '/crm',
-  requireRole(Role.OWNER),
+  requirePermission('reports.read'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
@@ -125,7 +124,7 @@ exportRouter.use(authenticate);
 
 exportRouter.get(
   '/appointments.csv',
-  requireRole(Role.OWNER),
+  requirePermission('reports.export'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {
     const actor = getAuthActor(req);
@@ -142,7 +141,7 @@ exportRouter.get(
 
 exportRouter.get(
   '/clients.csv',
-  requireRole(Role.OWNER),
+  requirePermission('reports.export'),
   validate({ query: exportClientsQuerySchema }),
   async (req, res) => {
     const actor = getAuthActor(req);
@@ -156,7 +155,7 @@ exportRouter.get(
 
 exportRouter.get(
   '/payments.csv',
-  requireRole(Role.OWNER),
+  requirePermission('reports.export'),
   requireFeature('analytics'),
   validate({ query: analyticsRangeQuerySchema }),
   async (req, res) => {

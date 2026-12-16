@@ -179,6 +179,7 @@ model Company {
   updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
   deletedAt            DateTime?     @db.Timestamptz(3)
   users                User[]
+  branches             Branch[]
   services             Service[]
   servicePackages      ServicePackage[]
   clients              Client[]
@@ -189,6 +190,7 @@ model Company {
   subscription         Subscription?
   subscriptionPayments SubscriptionPayment[]
   businessPayments     BusinessPayment[]
+  expenses             Expense[]
   paymentProofs        PaymentProof[]
   impersonationCodes   ImpersonationCode[]
 }
@@ -208,6 +210,7 @@ model Identity {
 
 /// A User row is a company membership (BusinessMember): companyId + role + staff profile.
 model User {
+  branchAssignments BranchStaff[]
   identityId String? @db.Uuid
   identity   Identity? @relation(fields: [identityId], references: [id], onDelete: Restrict)
   emailVerifiedAt DateTime? @db.Timestamptz(3)
@@ -267,6 +270,7 @@ model PasswordResetToken {
 }
 
 model Service {
+  branchAssignments BranchService[]
   id           String          @id @default(uuid()) @db.Uuid
   companyId    String          @db.Uuid
   name         String
@@ -364,6 +368,7 @@ model TimeOff {
 }
 
 model Client {
+  email              String?
   id                 String                @id @default(uuid()) @db.Uuid
   companyId          String                @db.Uuid
   name               String
@@ -418,6 +423,10 @@ model ClientTagAssignment {
 }
 
 model Appointment {
+  requestKeyHash String? @db.Char(64)
+  requestBodyHash String? @db.Char(64)
+  replayUntil DateTime? @db.Timestamptz(3)
+  @@unique([companyId, requestKeyHash])
   id                String            @id @default(uuid()) @db.Uuid
   companyId         String            @db.Uuid
   masterId          String            @db.Uuid
@@ -450,10 +459,10 @@ model Appointment {
   updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
   deletedAt         DateTime?         @db.Timestamptz(3)
   company           Company           @relation(fields: [companyId], references: [id])
-  master            User              @relation(fields: [masterId], references: [id])
-  service           Service           @relation(fields: [serviceId], references: [id])
+  master            User              @relation(fields: [companyId, masterId], references: [companyId, id], onUpdate: Restrict)
+  service           Service           @relation(fields: [serviceId, companyId], references: [id, companyId], onUpdate: Restrict)
   package           ServicePackage?   @relation(fields: [packageId, companyId], references: [id, companyId])
-  client            Client            @relation(fields: [clientId], references: [id])
+  client            Client            @relation(fields: [clientId, companyId], references: [id, companyId], onUpdate: Restrict)
 
   items            AppointmentService[]
   businessPayments BusinessPayment[]
@@ -488,7 +497,7 @@ model OutboxMessage {
   createdAt     DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
 
-  @@index([status, scheduledFor])
+  @@index([status, scheduledFor, createdAt, id])
   @@index([companyId, createdAt])
 }
 
@@ -745,7 +754,73 @@ model AuthSession {
   lastUsedAt DateTime @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)
   revokedAt DateTime? @db.Timestamptz(3)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([companyId, userId, revokedAt])
+}
+
+model Branch {
+  hours BranchHours[]
+  closedDates String[] @default([])
+  scheduleVersion Int @default(0)
+  services BranchService[]
+  staff BranchStaff[]
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String    @db.Uuid
+  name       String
+  address    String?
+  phone      String?
+  timezone   String
+  isPrimary  Boolean   @default(false)
+  archivedAt DateTime? @db.Timestamptz(3)
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+}
+
+model BranchStaff {
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  userId    String @db.Uuid
+  branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  user      User   @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, branchId, userId])
+  @@index([companyId, userId])
+}
+
+model BranchService {
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  serviceId String @db.Uuid
+  branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  service   Service @relation(fields: [serviceId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, branchId, serviceId])
+  @@index([companyId, serviceId])
+}
+
+model BranchHours {
+  companyId String @db.Uuid
+  branchId  String @db.Uuid
+  dayOfWeek Int
+  startMin  Int
+  endMin    Int
+  branch    Branch @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, branchId, dayOfWeek, startMin])
+}
+
+model Expense {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @db.Uuid
+  amount     Decimal   @db.Decimal(10, 2)
+  category   String    @db.VarChar(80)
+  spentOn    DateTime  @db.Date
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  voidedAt   DateTime? @db.Timestamptz(3)
+  voidReason String?   @db.VarChar(300)
+  company    Company   @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, spentOn])
 }

@@ -33,7 +33,7 @@ All gating uses `computeBillingState` in real time. The worker job `billing-stat
 ## 3. Gating Rules (BR-19)
 
 - **LOCKED write-block (`requireWritableSubscription`)**:
-  - Returns `402 SUBSCRIPTION_REQUIRED` on mutating staff requests (`POST`, `PUT`, `PATCH`, `DELETE`), **except** the allowlist: `/api/v1/auth/*`, `/api/v1/billing/*`, `/api/v1/notifications/*`, `/api/v1/health`, `/api/v1/exports/*`.
+  - Returns `402 SUBSCRIPTION_LOCKED` on mutating staff requests (`POST`, `PUT`, `PATCH`, `DELETE`), **except** the allowlist: `/api/v1/auth/*`, `/api/v1/billing/*`, `/api/v1/notifications/*`, `/api/v1/health`, `/api/v1/exports/*`.
   - All `GET` endpoints continue to work.
   - Public booking & availability (`/api/v1/public/companies/:slug*`) return `403 BOOKING_DISABLED`.
 - **Staff limit (`assertWithinStaffLimit`)**:

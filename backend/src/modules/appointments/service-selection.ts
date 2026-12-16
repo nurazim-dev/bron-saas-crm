@@ -35,11 +35,14 @@ export async function resolveServiceSelection(
   ids?: string[],
   masterId?: string,
   packageId?: string,
+  forBooking = false,
 ): Promise<ServiceSelectionResult> {
   let selected: string[];
   let packageRef: { id: string; name: string; price: Prisma.Decimal } | null = null;
 
   if (packageId) {
+    if (forBooking)
+      await db.$queryRaw`SELECT id FROM "ServicePackage" WHERE "companyId"=${companyId}::uuid AND id=${packageId}::uuid AND "deletedAt" IS NULL FOR SHARE`;
     const pkg = await db.servicePackage.findFirst({
       where: { id: packageId, companyId, deletedAt: null },
       include: {
@@ -68,6 +71,11 @@ export async function resolveServiceSelection(
     selected = selectionIds(primary, ids);
   }
 
+  if (forBooking) {
+    // Block archival or price changes while the transaction snapshots the selection.
+    const idsSql = Prisma.join(selected.map((id) => Prisma.sql`${id}::uuid`));
+    await db.$queryRaw`SELECT id FROM "Service" WHERE "companyId"=${companyId}::uuid AND id IN (${idsSql}) AND "deletedAt" IS NULL ORDER BY id FOR SHARE`;
+  }
   const rows = await db.service.findMany({
     where: { companyId, id: { in: selected }, deletedAt: null },
   });

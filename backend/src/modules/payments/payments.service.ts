@@ -1,3 +1,4 @@
+import { expensePeriod } from './expenses.service.js';
 import { randomUUID } from 'node:crypto';
 import {
   AuditActor,
@@ -116,21 +117,17 @@ function serializeBusinessPayment(p: BusinessPaymentWithRelations): BusinessPaym
   };
 }
 
-function toMinorUnits(decimal: Prisma.Decimal | string | number): number {
-  return Math.round(Number(decimal) * 100);
-}
-
-function formatMinorUnits(minor: number): string {
-  return (minor / 100).toFixed(2);
-}
-
 async function assertRefundWithinConfirmedTotal(
   tx: TransactionClient,
   companyId: string,
   appointmentId: string,
-  newRefundAmountMinor: number,
+  newRefundAmount: Prisma.Decimal,
   excludePaymentId?: string,
-): Promise<{ totalConfirmedMinor: number; existingRefundMinor: number }> {
+): Promise<void> {
+  const locked = await tx.$queryRaw<
+    Array<{ id: string }>
+  >`SELECT id FROM "Appointment" WHERE id=${appointmentId}::uuid AND "companyId"=${companyId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+  if (!locked.length) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
   const rows = await tx.businessPayment.findMany({
     where: {
       companyId,
@@ -150,24 +147,23 @@ async function assertRefundWithinConfirmedTotal(
     select: { kind: true, status: true, amount: true },
   });
 
-  let totalConfirmedMinor = 0;
-  let existingRefundMinor = 0;
+  let paid = new Prisma.Decimal(0);
+  let refunded = new Prisma.Decimal(0);
   for (const r of rows) {
     if (r.kind === BusinessPaymentKind.REFUND) {
-      existingRefundMinor += toMinorUnits(r.amount);
+      refunded = refunded.plus(r.amount);
     } else {
-      totalConfirmedMinor += toMinorUnits(r.amount);
+      paid = paid.plus(r.amount);
     }
   }
 
-  if (existingRefundMinor + newRefundAmountMinor > totalConfirmedMinor) {
+  if (refunded.plus(newRefundAmount).gt(paid)) {
     throw new AppError(
       'CONFLICT',
       409,
       'Сумма возврата превышает сумму подтверждённых оплат по этой записи',
     );
   }
-  return { totalConfirmedMinor, existingRefundMinor };
 }
 
 async function enqueueBusinessPaymentOutbox(
@@ -238,7 +234,7 @@ async function confirmBusinessPaymentInTx(
   }
 
   const current = await tx.businessPayment.findUniqueOrThrow({
-    where: { id: locked.id },
+    where: { id: locked.id, companyId },
     select: {
       id: true,
       kind: true,
@@ -252,13 +248,13 @@ async function confirmBusinessPaymentInTx(
       tx,
       companyId,
       current.appointmentId,
-      toMinorUnits(current.amount),
+      current.amount,
       current.id,
     );
   }
 
   const updated = await tx.businessPayment.update({
-    where: { id: current.id },
+    where: { id: current.id, companyId },
     data: {
       status: BusinessPaymentStatus.CONFIRMED,
       reviewedByUserId: reviewerUserId,
@@ -280,7 +276,7 @@ async function confirmBusinessPaymentInTx(
         appt.prepaymentStatus === PrepaymentStatus.PENDING
       ) {
         await tx.appointment.update({
-          where: { id: appt.id },
+          where: { id: appt.id, companyId },
           data: {
             prepaymentStatus: PrepaymentStatus.RECEIVED,
             prepaymentReceivedAt: currentTime,
@@ -300,10 +296,10 @@ async function confirmBusinessPaymentInTx(
           },
           select: { amount: true },
         });
-        const refundedMinor = refundRows.reduce((s, r) => s + toMinorUnits(r.amount), 0);
-        if (refundedMinor >= toMinorUnits(appt.prepaymentAmount ?? 0)) {
+        const refunded = refundRows.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
+        if (refunded.gte(appt.prepaymentAmount ?? 0)) {
           await tx.appointment.update({
-            where: { id: appt.id },
+            where: { id: appt.id, companyId },
             data: {
               prepaymentStatus: PrepaymentStatus.REFUNDED,
               updatedAt: currentTime,
@@ -403,74 +399,78 @@ export async function getBusinessPaymentsSummary(
     company.timezone,
   );
 
-  const [confirmedRows, pendingRows, completedApptRows] = await Promise.all([
-    prisma.businessPayment.findMany({
-      where: {
-        companyId,
-        status: BusinessPaymentStatus.CONFIRMED,
-        paidAt: { gte: fromUtc, lt: toUtc },
-      },
-      select: { kind: true, method: true, amount: true },
-    }),
-    prisma.businessPayment.findMany({
-      where: {
-        companyId,
-        status: BusinessPaymentStatus.PENDING,
-        createdAt: { gte: fromUtc, lt: toUtc },
-      },
-      select: { kind: true, amount: true },
-    }),
-    prisma.$queryRaw<Array<{ estimate: string | null }>>(Prisma.sql`
-      SELECT COALESCE(SUM(a."price"), 0)::numeric(10,2)::text AS estimate
-      FROM "Appointment" a
-      WHERE a."companyId" = ${companyId}::uuid
-        AND a."deletedAt" IS NULL
-        AND a."status" = 'COMPLETED'
-        AND a."startAt" >= ${fromUtc}
-        AND a."startAt" < ${toUtc}
-    `),
-  ]);
-
-  let confirmedPaymentsMinor = 0;
-  let confirmedRefundsMinor = 0;
-  const methodMap = new Map<PaymentMethod, { paymentsMinor: number; refundsMinor: number }>();
-
-  for (const row of confirmedRows) {
-    const minor = toMinorUnits(row.amount);
-    const entry = methodMap.get(row.method) ?? { paymentsMinor: 0, refundsMinor: 0 };
-    if (row.kind === BusinessPaymentKind.REFUND) {
-      confirmedRefundsMinor += minor;
-      entry.refundsMinor += minor;
-    } else {
-      confirmedPaymentsMinor += minor;
-      entry.paymentsMinor += minor;
-    }
-    methodMap.set(row.method, entry);
-  }
-
-  let pendingAmountMinor = 0;
-  for (const row of pendingRows) {
-    if (row.kind !== BusinessPaymentKind.REFUND) {
-      pendingAmountMinor += toMinorUnits(row.amount);
-    }
-  }
-
-  return {
-    period: { from: query.from, to: query.to, timezone: company.timezone },
-    currency: company.currency,
-    confirmedPayments: formatMinorUnits(confirmedPaymentsMinor),
-    confirmedRefunds: formatMinorUnits(confirmedRefundsMinor),
-    netConfirmedRevenue: formatMinorUnits(confirmedPaymentsMinor - confirmedRefundsMinor),
-    pendingAmount: formatMinorUnits(pendingAmountMinor),
-    pendingCount: pendingRows.length,
-    completedAppointmentsEstimate: Number(completedApptRows[0]?.estimate ?? '0').toFixed(2),
-    byMethod: Array.from(methodMap.entries()).map(([method, entry]) => ({
-      method,
-      confirmedPayments: formatMinorUnits(entry.paymentsMinor),
-      confirmedRefunds: formatMinorUnits(entry.refundsMinor),
-      netAmount: formatMinorUnits(entry.paymentsMinor - entry.refundsMinor),
-    })),
-  };
+  return prisma.$transaction(
+    async (tx) => {
+      const period = { gte: fromUtc, lt: toUtc };
+      const confirmed = await tx.businessPayment.groupBy({
+        by: ['method', 'kind'],
+        where: { companyId, currency: 'KGS', status: 'CONFIRMED', paidAt: period },
+        _sum: { amount: true },
+        orderBy: { method: 'asc' },
+      });
+      const pending = await tx.businessPayment.aggregate({
+        where: {
+          companyId,
+          currency: 'KGS',
+          status: 'PENDING',
+          kind: { not: 'REFUND' },
+          createdAt: period,
+        },
+        _sum: { amount: true },
+        _count: true,
+      });
+      const completed = await tx.appointment.aggregate({
+        where: { companyId, deletedAt: null, status: 'COMPLETED', startAt: period },
+        _sum: { price: true },
+      });
+      const expenses = await tx.expense.aggregate({
+        where: { companyId, voidedAt: null, spentOn: expensePeriod(query) },
+        _sum: { amount: true },
+        _count: true,
+      });
+      const zero = new Prisma.Decimal(0);
+      let payments = zero,
+        refunds = zero;
+      const methods = new Map<
+        PaymentMethod,
+        { payments: Prisma.Decimal; refunds: Prisma.Decimal }
+      >();
+      for (const row of confirmed) {
+        const entry = methods.get(row.method) ?? { payments: zero, refunds: zero };
+        const amount = row._sum.amount ?? zero;
+        if (row.kind === 'REFUND') {
+          refunds = refunds.plus(amount);
+          entry.refunds = entry.refunds.plus(amount);
+        } else {
+          payments = payments.plus(amount);
+          entry.payments = entry.payments.plus(amount);
+        }
+        methods.set(row.method, entry);
+      }
+      const net = payments.minus(refunds);
+      const spent = expenses._sum.amount ?? zero;
+      return {
+        period: { from: query.from, to: query.to, timezone: company.timezone },
+        currency: 'KGS',
+        confirmedPayments: payments.toFixed(2),
+        confirmedRefunds: refunds.toFixed(2),
+        netConfirmedRevenue: net.toFixed(2),
+        pendingAmount: (pending._sum.amount ?? zero).toFixed(2),
+        pendingCount: pending._count,
+        completedAppointmentsEstimate: (completed._sum.price ?? zero).toFixed(2),
+        recordedExpenses: spent.toFixed(2),
+        expenseCount: expenses._count,
+        netAfterExpenses: net.minus(spent).toFixed(2),
+        byMethod: Array.from(methods, ([method, entry]) => ({
+          method,
+          confirmedPayments: entry.payments.toFixed(2),
+          confirmedRefunds: entry.refunds.toFixed(2),
+          netAmount: entry.payments.minus(entry.refunds).toFixed(2),
+        })),
+      };
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
 }
 
 export async function createBusinessPayment(
@@ -500,7 +500,10 @@ export async function createBusinessPayment(
         );
       }
       resolvedClientId = appt.clientId;
-    } else if (resolvedClientId) {
+    }
+    if (resolvedClientId) {
+      // Serialize payment creation with CRM merges so the source cannot receive a late payment.
+      await tx.$queryRaw`SELECT id FROM "Client" WHERE id=${resolvedClientId}::uuid AND "companyId"=${actor.companyId}::uuid FOR SHARE`;
       const client = await tx.client.findFirst({
         where: { id: resolvedClientId, companyId: actor.companyId, mergedAt: null },
         select: { id: true },
@@ -515,7 +518,7 @@ export async function createBusinessPayment(
         tx,
         actor.companyId,
         input.appointmentId,
-        toMinorUnits(input.amount),
+        new Prisma.Decimal(input.amount),
       );
     }
 
@@ -621,7 +624,7 @@ export async function rejectBusinessPayment(
     }
 
     const updated = await tx.businessPayment.update({
-      where: { id: locked.id },
+      where: { id: locked.id, companyId: actor.companyId },
       data: {
         status: BusinessPaymentStatus.REJECTED,
         rejectReason: reason,

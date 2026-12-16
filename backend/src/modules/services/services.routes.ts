@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { requireWritableSubscription } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { validate } from '../../middleware/validate.js';
 import {
   createServiceController,
@@ -31,7 +30,7 @@ servicesRouter.post(
   '/packages',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('service.manage'),
   validate({ body: createServicePackageBodySchema }),
   createServicePackageController,
 );
@@ -40,7 +39,7 @@ servicesRouter.patch(
   '/packages/:id',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('service.manage'),
   validate({ params: serviceIdParamsSchema, body: updateServicePackageBodySchema }),
   updateServicePackageController,
 );
@@ -49,7 +48,7 @@ servicesRouter.delete(
   '/packages/:id',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('service.manage'),
   validate({ params: serviceIdParamsSchema }),
   deleteServicePackageController,
 );
@@ -60,7 +59,7 @@ servicesRouter.post(
   '/',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('service.manage'),
   validate({ body: createServiceBodySchema }),
   createServiceController,
 );
@@ -76,7 +75,7 @@ servicesRouter.patch(
   '/:id',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('service.manage'),
   validate({ params: serviceIdParamsSchema, body: updateServiceBodySchema }),
   updateServiceController,
 );
@@ -85,7 +84,7 @@ servicesRouter.delete(
   '/:id',
   authenticate,
   requireWritableSubscription,
-  requireRole(Role.OWNER),
+  requirePermission('service.manage'),
   validate({ params: serviceIdParamsSchema }),
   deleteServiceController,
 );

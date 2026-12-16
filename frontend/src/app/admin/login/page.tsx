@@ -1,6 +1,7 @@
 'use client';
+import { BrandLogo } from '@/components/layout/brand-logo';
 
-import { AlertCircle, Copy, Download, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Copy, Download, KeyRound, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
@@ -112,8 +113,8 @@ export default function AdminLoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 py-10 text-slate-50">
       <div className="mb-6 flex items-center gap-2.5 text-xl font-bold">
-        <ShieldCheck className="h-6 w-6 text-emerald-400" aria-hidden="true" />
-        <span>Zapis.kg Admin</span>
+        <BrandLogo inverse />
+        <span className="text-xs">Admin</span>
       </div>
 
       <Card className="w-full max-w-md border-slate-800 bg-slate-900 text-slate-50">
@@ -157,7 +158,7 @@ export default function AdminLoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="min-h-11 border-slate-700 bg-slate-950 text-slate-50"
-                  placeholder="admin@demo.zapis.kg"
+                  placeholder="admin@example.com"
                 />
               </div>
               <div className="space-y-1.5">

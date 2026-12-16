@@ -60,7 +60,7 @@ export async function runPrepaymentExpiryOnce(
         return false;
       }
 
-      await cancelPendingReminders(tx, appt.id);
+      await cancelPendingReminders(tx, appt.companyId, appt.id);
 
       const local = utcToLocalParts(appt.startAt, appt.company.timezone);
       const localDateTime = `${local.date} ${local.time}`;

@@ -138,8 +138,9 @@ export interface AnalyticsCrmDto {
     noShowRiskClients: number;
     blockedClients: number;
   };
-  retentionRate: number;
-  repeatRate: number;
+  retentionCohort: { prior: number; retained: number };
+  retentionRate: number | null;
+  repeatRate: number | null;
   topClients: Array<{
     id: string;
     name: string;

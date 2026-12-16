@@ -86,6 +86,7 @@ export interface PublicPlanDto {
 }
 
 export interface PublicPlatformDto {
+  trialDays: number;
   plans: PublicPlanDto[];
   support: {
     phone: string;
@@ -121,6 +122,7 @@ export async function getPublicPlatformInfo(): Promise<PublicPlatformDto> {
   ]);
 
   const data: PublicPlatformDto = {
+    trialDays: settings.trialDays,
     plans: plans.map((p) => ({
       id: p.id,
       code: p.code,

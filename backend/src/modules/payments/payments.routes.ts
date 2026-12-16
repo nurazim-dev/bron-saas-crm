@@ -1,14 +1,16 @@
 import { Router, raw } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import {
   requireFeatureIfSubscribed,
   requireWritableSubscription,
 } from '../../middleware/billing.js';
 import { createRateLimiter } from '../../middleware/rate-limit.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { validate } from '../../middleware/validate.js';
 import {
+  expensesController,
+  recordExpenseController,
+  voidExpenseController,
   confirmBusinessPaymentController,
   createBusinessPaymentController,
   getBusinessPaymentsSummaryController,
@@ -18,6 +20,8 @@ import {
   uploadBusinessPaymentProofController,
 } from './payments.controller.js';
 import {
+  expenseListSchema,
+  expenseSchema,
   businessPaymentsSummaryQuerySchema,
   createBusinessPaymentSchema,
   listBusinessPaymentsQuerySchema,
@@ -28,8 +32,25 @@ import {
 
 export const paymentsRouter = Router();
 
-paymentsRouter.use(authenticate, requireRole(Role.OWNER));
+paymentsRouter.use(authenticate, requirePermission('finance.read'));
 
+paymentsRouter.get('/expenses', validate({ query: expenseListSchema }), expensesController);
+paymentsRouter.post(
+  '/expenses',
+  requirePermission('finance.manage'),
+  requireWritableSubscription,
+  requireFeatureIfSubscribed('manualPayments'),
+  validate({ body: expenseSchema }),
+  recordExpenseController,
+);
+paymentsRouter.post(
+  '/expenses/:id/void',
+  requirePermission('finance.manage'),
+  requireWritableSubscription,
+  requireFeatureIfSubscribed('manualPayments'),
+  validate({ params: paymentIdParamsSchema, body: rejectBusinessPaymentSchema }),
+  voidExpenseController,
+);
 paymentsRouter.get(
   '/',
   validate({ query: listBusinessPaymentsQuerySchema }),
@@ -44,6 +65,7 @@ paymentsRouter.get(
 
 paymentsRouter.post(
   '/',
+  requirePermission('finance.manage'),
   requireWritableSubscription,
   requireFeatureIfSubscribed('manualPayments'),
   validate({ body: createBusinessPaymentSchema }),
@@ -52,6 +74,7 @@ paymentsRouter.post(
 
 paymentsRouter.post(
   '/:id/confirm',
+  requirePermission('finance.manage'),
   requireWritableSubscription,
   requireFeatureIfSubscribed('manualPayments'),
   validate({ params: paymentIdParamsSchema }),
@@ -60,6 +83,7 @@ paymentsRouter.post(
 
 paymentsRouter.post(
   '/:id/reject',
+  requirePermission('finance.manage'),
   requireWritableSubscription,
   requireFeatureIfSubscribed('manualPayments'),
   validate({ params: paymentIdParamsSchema, body: rejectBusinessPaymentSchema }),
@@ -68,6 +92,7 @@ paymentsRouter.post(
 
 paymentsRouter.post(
   '/:id/proofs',
+  requirePermission('finance.manage'),
   requireWritableSubscription,
   requireFeatureIfSubscribed('manualPayments'),
   createRateLimiter({ windowMs: 60_000, limit: 20 }),

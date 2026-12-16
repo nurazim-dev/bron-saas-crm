@@ -1,5 +1,6 @@
 'use client';
 
+import { BranchSettings } from './branch-settings';
 import {
   AlertCircle,
   AlertTriangle,
@@ -775,6 +776,7 @@ function SettingsManagerContent() {
           </CardContent>
         </Card>
       </form>
+      <BranchSettings key={company.id} company={company} />
 
       {/* Change Password Card */}
       <Card className="shadow-2xs">

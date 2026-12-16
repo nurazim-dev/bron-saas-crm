@@ -437,6 +437,12 @@ describe('Client CRM (Phase 17 / BR-14)', () => {
     expect(m1ForeignClient.status).toBe(404);
 
     const client1Id = listData[0]?.id ?? '';
+    const visible = await request(app)
+      .get('/api/v1/clients/' + client1Id)
+      .set('Authorization', 'Bearer ' + m1Token)
+      .expect(200);
+    expect(visible.body).not.toHaveProperty('data.client.email');
+    expect(visible.body).not.toHaveProperty('data.client.confirmedNetKgs');
     const m1Patch = await request(app)
       .patch(`/api/v1/clients/${client1Id}`)
       .set('Authorization', `Bearer ${m1Token}`)
@@ -491,11 +497,23 @@ describe('Client CRM (Phase 17 / BR-14)', () => {
       },
     });
 
+    await request(app)
+      .patch('/api/v1/clients/' + appt.clientId)
+      .set('Authorization', 'Bearer ' + owner.accessToken)
+      .send({ email: 'anon@example.test' })
+      .expect(200);
     const anonRes = await request(app)
       .post(`/api/v1/clients/${appt.clientId}/anonymize`)
       .set('Authorization', `Bearer ${owner.accessToken}`)
       .send({ confirm: true });
     expect(anonRes.status).toBe(200);
+    expect(
+      (
+        await prisma.client.findFirstOrThrow({
+          where: { id: appt.clientId, companyId: owner.company.id },
+        })
+      ).email,
+    ).toBeNull();
     const anonBody = asBody<DataEnvelope<{ name: string; phone: string }>>(anonRes.body).data;
     expect(anonBody.name).toBe('Deleted client');
     expect(anonBody.phone).toBe(`anon-${appt.clientId}`);

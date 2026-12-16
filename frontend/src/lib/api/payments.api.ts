@@ -41,6 +41,9 @@ export interface BusinessPaymentsSummaryDto {
   pendingAmount: string;
   pendingCount: number;
   completedAppointmentsEstimate: string;
+  expenseCount: number;
+  recordedExpenses: string;
+  netAfterExpenses: string;
   byMethod: Array<{
     method: PaymentMethod;
     confirmedPayments: string;
@@ -142,4 +145,29 @@ export async function fetchBusinessPaymentProofBlob(
     responseType: 'blob',
   });
   return res.data;
+}
+
+export interface ExpenseInput {
+  category: string;
+  spentOn: string;
+  amount: string;
+}
+export interface ExpenseDto extends ExpenseInput {
+  id: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+}
+export interface ExpensePage {
+  data: ExpenseDto[];
+  meta: { page: number; hasMore: boolean };
+}
+export async function getExpenses(from: string, to: string, page: number) {
+  return (await apiClient.get<ExpensePage>('/payments/expenses', { params: { from, to, page } }))
+    .data;
+}
+export async function recordExpense(input: ExpenseInput, requestId: string) {
+  await apiClient.post('/payments/expenses', { ...input, requestId });
+}
+export async function voidExpense(id: string, reason: string) {
+  await apiClient.post('/payments/expenses/' + id + '/void', { reason });
 }

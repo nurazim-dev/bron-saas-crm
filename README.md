@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/readme-hero.svg" alt="Zapis.kg — Multi-tenant SaaS CRM и онлайн-запись для барбершопов и салонов красоты" width="100%" />
+<img src="./docs/assets/readme-hero.svg" alt="Zapis KG — Multi-tenant SaaS CRM и онлайн-запись для барбершопов и салонов красоты" width="100%" />
 
 <br/>
 <br/>
@@ -35,7 +35,7 @@
 
 ---
 
-**Zapis.kg** — multi-tenant SaaS-платформа для онлайн-записи, CRM-учёта клиентов, ручного учёта оплат и оперативного управления через **Умный Telegram-бот** для барбершопов (`BARBERSHOP`) и салонов красоты (`BEAUTY_SALON`) Кыргызстана.
+**Zapis KG** — multi-tenant SaaS-платформа для онлайн-записи, CRM-учёта клиентов, ручного учёта оплат и оперативного управления через **Умный Telegram-бот** для барбершопов (`BARBERSHOP`) и салонов красоты (`BEAUTY_SALON`) Кыргызстана.
 
 > [!NOTE]
 > **Рыночные стандарты по умолчанию:** часовой пояс `Asia/Bishkek` (`UTC+6`), валюта `KGS` (`сом`), телефоны в формате `E.164` (`+996...`), мультиязычный клиентский интерфейс (`RU` / `KY` / `EN`) и переключатель языка в кабинете персонала.
@@ -144,7 +144,7 @@
 ## Архитектура и стек
 
 <div align="center">
-  <img src="./docs/assets/readme-architecture-flow.svg" alt="Поток данных и архитектура записи Zapis.kg" width="100%" />
+  <img src="./docs/assets/readme-architecture-flow.svg" alt="Поток данных и архитектура записи Zapis KG" width="100%" />
 </div>
 
 <br/>
@@ -153,7 +153,7 @@
 | :--- | :--- |
 | **Runtime & Монорепозиторий** | Node.js `>= 22` (`.nvmrc`: `24`), npm workspaces (`backend`, `frontend`) |
 | **Backend API и Worker** | Express `5.3`, TypeScript `~6.0` (`strict: true`, `noUncheckedIndexedAccess`), Prisma `7.10` (`@prisma/adapter-pg`), Zod `4.6`, Argon2id, JWT (`httpOnly` refresh + in-memory access), OTPlib `13.6`, Sharp `0.35`, Helmet `8.3`, Pino `10.4` |
-| **База данных** | PostgreSQL `17` + расширение `btree_gist`, `27` SQL-миграций (GiST exclusion и CHECK-ограничения) |
+| **База данных** | PostgreSQL `17` + расширение `btree_gist`, `28` SQL-миграций (GiST exclusion и CHECK-ограничения) |
 | **Frontend Web (PWA)** | Next.js `16.4` (App Router), React `19.3`, Tailwind CSS `4.3`, shadcn/ui, Zustand `5.1`, React Hook Form `7.92` + Zod, Luxon `3.7`, `qrcode.react` |
 | **Тестирование и CI** | Vitest `5.1` + Supertest (интеграционные, конкурентные и security-тесты на `zapis_test`), Playwright `1.65` (Chromium E2E), Docker Compose + Mailpit, GitHub Actions |
 
@@ -175,7 +175,7 @@ flowchart LR
 - `backend/` — Express 5 REST API (`/api/v1`) и асинхронный Outbox Worker (`dist/worker/index.js`)
   - `src/modules/` — `admin`, `analytics`, `appointments`, `auth`, `availability`, `billing`, `clients`, `company`, `health`, `media`, `notifications`, `onboarding`, `payments`, `platform`, `public`, `search`, `services`, `staff`, `time-off`
   - `src/cli/` — `create-admin.ts`, `reset-admin-password.ts`, `reset-admin-2fa.ts`
-  - `prisma/` — схема БД, `27` миграций и идемпотентный demo-seed
+  - `prisma/` — схема БД, `28` миграций и идемпотентный demo-seed
   - `tests/` — `unit/`, `integration/`, `security/` (запуск против изолированной БД `zapis_test`)
 - `frontend/` — Next.js App Router веб-приложение
   - `src/app/` — Лендинг (`/`), Авторизация (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`), Кабинет (`/dashboard/*`), Админка (`/admin/*`), Публичная запись (`/b/[slug]`, `/manage/[token]`), Правовые страницы (`/privacy`, `/terms`)
@@ -195,9 +195,9 @@ flowchart LR
 - **Криптография и токены:** высокоэнтропийные одноразовые токены сброса пароля, приглашений, manage-ссылок и Telegram-кодов (хеширование `SHA-256` в БД, никогда не попадают в логи), шифрование секретов `AES-256-GCM` с проверкой 16-байтового тега аутентификации.
 - **Периметр и данные:** строгая проверка `Origin` для cookie-эндпоинтов, заголовки безопасности (`CSP`, `X-Content-Type-Options`, `frame-ancestors`), фильтрация null-байтов/управляющих символов, защита CSV-экспорта от formula injection, полная очистка PII во всех таблицах при анонимизации клиента.
 - **Автоматический контроль качества (`npm run gate:full`):**
-  - `51` файл / `224` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
+  - `52` файла / `239` backend-теста (`unit` + `integration` с реальным PostgreSQL и гонками потоков)
   - `4` файла / `17` атакующих и регрессионных тестов безопасности (`npm run test:security`)
-  - `28` E2E-сценариев в Playwright Chromium
+  - `29` E2E-сценариев в Playwright Chromium
   - TypeScript `strict: true` + `noUncheckedIndexedAccess`, ESLint (`--max-warnings 0`), Prettier
 
 ---
@@ -213,21 +213,29 @@ flowchart LR
 
 ```bash
 # 1. Установка зависимостей всех workspace-пакетов
-npm install
+npm ci
 
 # 2. Создание локальных .env из шаблонов
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
+npm run setup:local
+npx prisma generate --config backend/prisma.config.ts
 
 # 3. Запуск PostgreSQL 17 (:5432) и Mailpit (:1025 / UI :8025)
 npm run db:up
 
-# 4. Применение всех 27 миграций и загрузка демо-данных (только dev!)
-npm run db:reset
+# 4. Миграции и демо-данные только для новой пустой базы разработки
+npx prisma migrate deploy --config backend/prisma.config.ts
+npm run db:seed
 
 # 5. Запуск Backend (:4000) и Frontend (:3000)
 npm run dev
 ```
+
+> [!WARNING]
+> setup:local сохраняет существующие .env и создаёт отсутствующие файлы с независимыми ключами.
+> Тесты очищают таблицы локальной zapis_test. gate:full пересоздаёт её схему public.
+> Снимите переопределение DATABASE_URL в терминале, чтобы использовать backend/.env.test.
+> Для существующей базы пропустите шаг 4 и сделайте резервную копию перед миграциями.
+> db:reset удаляет схему public выбранной локальной базы.
 
 > [!TIP]
 > Для проверки асинхронной отправки уведомлений (Email в Mailpit и Telegram Bot polling/outbox) запустите во втором терминале: `npm run worker`.
@@ -278,7 +286,7 @@ npm run dev
 | `npm run gate` / `npm run gate:full` | Единый quality-gate (lint, typecheck, test, build, guard, + E2E для `full`) |
 | `npm run guard` | Статическая проверка отсутствия `any`, `console.log`, секретов и baseline тестов |
 | `npm run db:up` / `npm run db:down` | Запуск / остановка локальных контейнеров PostgreSQL и Mailpit |
-| `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Миграции, seed и безопасный локальный сброс БД разработки |
+| `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Миграции, seed и полный локальный сброс БД разработки |
 | `npm run admin:create` / `admin:reset-password` / `admin:reset-2fa` | CLI-утилиты управления учётными записями `PlatformAdmin` |
 
 </details>
@@ -304,5 +312,5 @@ npm run dev
 ---
 
 <div align="center">
-  <img src="./docs/assets/readme-footer.svg" alt="Zapis.kg — Создано для барбершопов и салонов красоты Кыргызстана" width="100%" />
+  <img src="./docs/assets/readme-footer.svg" alt="Zapis KG — Создано для барбершопов и салонов красоты Кыргызстана" width="100%" />
 </div>

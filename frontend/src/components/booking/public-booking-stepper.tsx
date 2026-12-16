@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Moon,
+  Sun,
   MessageCircle,
   Package,
   Phone,
@@ -16,6 +18,8 @@ import {
 } from 'lucide-react';
 import { DateTime } from 'luxon';
 import Link from 'next/link';
+import { useTheme } from 'next-themes';
+import { useBookingRetry } from '@/lib/api/use-booking-retry';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import Image from 'next/image';
@@ -102,6 +106,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   const { company, services, masters } = profile;
   const packages = useMemo(() => profile.packages ?? [], [profile.packages]);
   const timezone = company.timezone;
+  const { resolvedTheme, setTheme } = useTheme();
   const [lang, setLang] = useState<PublicLang>('ru');
 
   const dateStrip = useMemo(
@@ -168,7 +173,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   const [slots, setSlots] = useState<ResolvedSlotItem[]>([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
   const [slotsRefreshKey, setSlotsRefreshKey] = useState(0);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
+  const [slotsError, setSlotsError] = useState<{ error: unknown } | null>(null);
 
   // Step 4 Client form state
   const [clientName, setClientName] = useState('');
@@ -177,6 +182,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [websiteHoneypot, setWebsiteHoneypot] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const retry = useBookingRetry();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 5 Confirmation state
@@ -209,6 +215,17 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
       : selectedServices.map((service) => service.id);
     return masters.filter((m) => requiredIds.every((id) => m.serviceIds.includes(id)));
   }, [masters, selectedPackage, selectedService, selectedServices]);
+
+  const choices = eligibleMasters
+    .filter((m) => selectedSlot?.masterId === 'ANY' || selectedSlot?.masterId === m.id)
+    .map(getEffectiveSelection);
+  if (!choices.length) choices.push(getEffectiveSelection(null));
+  const costs = choices.map((choice) => Number(choice.price));
+  const lengths = choices.map((choice) => choice.durationMin);
+  const maxPrice = Math.max(...costs).toFixed(2);
+  const minPrice = Math.min(...costs).toFixed(2);
+  const maxDuration = Math.max(...lengths);
+  const minDuration = Math.min(...lengths);
 
   // Load slots when on Step 3
   useEffect(() => {
@@ -251,7 +268,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
 
         setSlotsError(null);
         const resolvedMasterId = specificMaster ? specificMaster.id : 'ANY';
-        const resolvedMasterName = specificMaster ? specificMaster.name : t.anyAvailableMaster;
+        const resolvedMasterName = specificMaster?.name ?? '';
 
         setSlots(
           avail.slots.map((sl) => ({
@@ -264,7 +281,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
       } catch (err) {
         if (!cancelled) {
           setSlots([]);
-          setSlotsError(getPublicErrorMessage(err, lang));
+          setSlotsError({ error: err });
         }
       } finally {
         if (!cancelled) {
@@ -281,8 +298,6 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   }, [
     company.slug,
     eligibleMasters,
-    t.anyAvailableMaster,
-    lang,
     selectedDate,
     selectedMasterChoice,
     selectedPackage,
@@ -371,20 +386,23 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
         clientPhone: normalizedPhone,
         clientNote: clientNote.trim().length > 0 ? clientNote.trim() : null,
         consentAccepted: true,
+        maxPrice,
         locale: lang === 'ky' ? ('KY' as const) : lang === 'en' ? ('EN' as const) : ('RU' as const),
         website: websiteHoneypot,
       };
+      const payload = selectedPackage
+        ? { ...commonPayload, packageId: selectedPackage.id }
+        : {
+            ...commonPayload,
+            serviceId: selectedService.id,
+            serviceIds: selectedServices.map((service) => service.id),
+          };
       const result = await createPublicAppointment(
         company.slug,
-        selectedPackage
-          ? { ...commonPayload, packageId: selectedPackage.id }
-          : {
-              ...commonPayload,
-              serviceId: selectedService.id,
-              serviceIds: selectedServices.map((service) => service.id),
-            },
+        payload,
+        retry.keyFor({ slug: company.slug, payload }),
       );
-
+      retry.clear();
       setBookedAppointment(result.appointment);
       setManageUrl(result.manageUrl);
       setTelegramBotUrl(result.telegramBotUrl ?? null);
@@ -392,6 +410,10 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
       setStep(5);
     } catch (err) {
       const code = getPublicErrorCode(err);
+      if (code === 'PRICE_CHANGED') {
+        setSubmitError(t.priceChanged);
+        return;
+      }
       if (code === 'SLOT_ALREADY_BOOKED' || code === 'SLOT_NOT_AVAILABLE') {
         const msg = t.slotTaken;
         toast.error(msg);
@@ -434,8 +456,19 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <PublicLangSwitcher lang={lang} onChange={setLang} />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-11"
+          aria-label={t.toggleTheme}
+          onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+        >
+          <Moon className="dark:hidden" aria-hidden="true" />
+          <Sun className="hidden dark:block" aria-hidden="true" />
+        </Button>
       </div>
       {/* Stepper Progress Pills (Steps 1–4) */}
       {step < 5 && (
@@ -807,7 +840,9 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
               role="alert"
               className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4"
             >
-              <p className="text-sm text-destructive">{slotsError}</p>
+              <p className="text-sm text-destructive">
+                {getPublicErrorMessage(slotsError.error, lang)}
+              </p>
               <Button
                 variant="outline"
                 onClick={() => {
@@ -852,11 +887,15 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
         selectedService &&
         selectedSlot &&
         (() => {
-          const chosenMaster =
-            selectedSlot.masterId !== 'ANY'
-              ? (eligibleMasters.find((m) => m.id === selectedSlot.masterId) ?? null)
-              : null;
-          const effectiveSummary = getEffectiveSelection(chosenMaster);
+          const deadline = DateTime.fromISO(selectedSlot.startAt, { zone: 'utc' })
+            .minus({ hours: company.clientCancelMinHours })
+            .setZone(timezone);
+          const durationLabel =
+            (minDuration === maxDuration ? '' : minDuration + '–') + formatDurationMin(maxDuration);
+          const priceLabel =
+            minPrice === maxPrice
+              ? formatPriceKgs(maxPrice)
+              : formatPriceKgs(minPrice) + ' – ' + formatPriceKgs(maxPrice);
           return (
             <div className="phase-enter space-y-4">
               <div className="flex min-w-0 items-center justify-between gap-3">
@@ -883,12 +922,16 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t.manageService}:</span>
                     <span className="min-w-0 break-words text-right font-semibold">
-                      {selectedService.name} ({formatDurationMin(effectiveSummary.durationMin)})
+                      {selectedService.name} ({durationLabel})
                     </span>
                   </div>
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t.manageMaster}:</span>
-                    <span className="font-medium">{selectedSlot.masterName}</span>
+                    <span className="font-medium">
+                      {selectedSlot.masterId === 'ANY'
+                        ? t.anyAvailableMaster
+                        : selectedSlot.masterName}
+                    </span>
                   </div>
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t.dateLabel}:</span>
@@ -898,9 +941,21 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
                   </div>
                   <div className="flex justify-between gap-3 border-t pt-1.5">
                     <span className="text-muted-foreground">{t.managePrice}:</span>
-                    <span className="text-base font-bold text-foreground">
-                      {formatPriceKgs(effectiveSummary.price)}
-                    </span>
+                    <span className="text-base font-bold text-foreground">{priceLabel}</span>
+                  </div>
+                  {(minPrice !== maxPrice || minDuration !== maxDuration) && (
+                    <p className="text-xs text-muted-foreground">{t.variableOffer}</p>
+                  )}
+                  <div className="space-y-1 border-t pt-2 text-sm">
+                    <p>
+                      {company.allowClientReschedule ? t.changeBy : t.cancelBy}{' '}
+                      <time className="font-semibold" dateTime={deadline.toISO() ?? undefined}>
+                        {formatLocalDate(deadline.toISO() ?? '', timezone)},{' '}
+                        {deadline.toFormat('HH:mm')}
+                      </time>{' '}
+                      · {timezone}
+                    </p>
+                    {!company.allowClientReschedule && <p>{t.noReschedule}</p>}
                   </div>
                 </CardContent>
               </Card>

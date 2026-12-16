@@ -9,7 +9,7 @@ import type {
 
 export const ru = {
   brand: {
-    name: 'Zapis.kg',
+    name: 'Zapis KG',
     tagline: 'Онлайн-запись и CRM для сферы услуг Кыргызстана',
   },
   landing: {
@@ -20,7 +20,7 @@ export const ru = {
     ctaStart: 'Начать бесплатно',
     ctaLogin: 'Войти в кабинет',
     ctaDashboard: 'Перейти в панель',
-    benefitsTitle: 'Почему бизнес выбирает Zapis.kg',
+    benefitsTitle: 'Почему бизнес выбирает Zapis KG',
     benefits: [
       {
         title: 'Расписание без накладок',
@@ -38,13 +38,13 @@ export const ru = {
           'Мастер видит и ведёт только своё расписание, а владелец управляет услугами, графиком и настройками бизнеса.',
       },
     ],
-    footerText: '© 2026 Zapis.kg. Сделано для малого бизнеса Кыргызстана.',
+    footerText: '© 2026 Zapis KG. Сделано для малого бизнеса Кыргызстана.',
   },
   auth: {
     loginTitle: 'Вход в систему',
     loginSubtitle: 'Введите email и пароль для доступа к расписанию',
     registerTitle: 'Регистрация компании',
-    registerSubtitle: 'Создайте аккаунт и получите ссылку для онлайн-записи клиентов за 1 минуту',
+    registerSubtitle: 'Создайте аккаунт и настройте онлайн-запись для клиентов',
     emailLabel: 'Электронная почта',
     emailPlaceholder: 'owner@salon.kg',
     passwordLabel: 'Пароль',
@@ -420,7 +420,7 @@ export const ru = {
     ],
   },
   publicBooking: {
-    metaTitleSuffix: 'Онлайн-запись | Zapis.kg',
+    metaTitleSuffix: 'Онлайн-запись | Zapis KG',
     metaDescriptionPrefix: 'Круглосуточная онлайн-запись в',
     notFoundTitle: 'Компания не найдена',
     notFoundDescription: 'Проверьте правильность ссылки или свяжитесь с компанией напрямую.',
@@ -457,7 +457,7 @@ export const ru = {
     confirmTitle: 'Вы успешно записаны!',
     confirmSubtitle: 'Ждём вас в назначенное время. Сохраните детали вашего визита:',
     bookAnotherButton: 'Записаться ещё раз',
-    poweredBy: 'Работает на Zapis.kg',
+    poweredBy: 'Работает на Zapis KG',
   },
   common: {
     loading: 'Загрузка...',
@@ -499,6 +499,7 @@ export const ru = {
     BOOKING_DISABLED: 'Онлайн-запись для этой компании временно отключена.',
     NOT_FOUND: 'Запрошенная запись или страница не найдена.',
     CONFLICT: 'Такие данные уже используются (например, email или ссылка компании).',
+    PRICE_CHANGED: 'Цена изменилась. Обновите страницу и проверьте стоимость.',
     SLOT_ALREADY_BOOKED: 'Это время только что заняли. Пожалуйста, выберите другое время.',
     HAS_UPCOMING_APPOINTMENTS:
       'Невозможно удалить: есть предстоящие запланированные записи. Сначала отмените или перенесите их.',
@@ -507,7 +508,7 @@ export const ru = {
     CHANGE_NOT_ALLOWED: 'Изменение или отмена этой записи больше недоступны онлайн.',
     INVALID_OR_EXPIRED_TOKEN:
       'Ссылка для сброса пароля недействительна или срок её действия истёк.',
-    SUBSCRIPTION_REQUIRED:
+    SUBSCRIPTION_LOCKED:
       'Подписка истекла — кабинет работает в режиме только чтения. Продлите тариф в разделе «Оплата и тариф».',
     PLAN_LIMIT_REACHED:
       'Достигнут лимит активных сотрудников для текущего тарифа. Перейдите на более высокий тариф.',

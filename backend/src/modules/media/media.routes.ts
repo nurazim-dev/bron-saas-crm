@@ -1,14 +1,13 @@
 import { Router, raw } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { requireWritableSubscription } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { createRateLimiter } from '../../middleware/rate-limit.js';
 import { validate } from '../../middleware/validate.js';
 import * as controller from './media.controller.js';
 import * as schema from './media.schemas.js';
 export const mediaRouter = Router();
-const owner = [authenticate, requireRole(Role.OWNER)];
+const owner = [authenticate, requirePermission('organization.manage')];
 const write = [...owner, requireWritableSubscription];
 mediaRouter.get(
   '/:id/profile',

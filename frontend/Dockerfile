@@ -10,6 +10,8 @@ COPY frontend/package.json ./frontend/
 RUN npm ci
 
 COPY frontend ./frontend
+ARG BACKEND_INTERNAL_URL=http://api:4000
+ARG NEXT_PUBLIC_APP_URL
 RUN npm run build -w frontend
 
 FROM node:24-alpine AS runner
@@ -18,6 +20,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV TZ=UTC
 ENV PORT=3000
+ENV BACKEND_INTERNAL_URL=http://api:4000
 
 COPY --from=builder /app/package.json /app/package-lock.json ./
 COPY --from=builder /app/node_modules ./node_modules

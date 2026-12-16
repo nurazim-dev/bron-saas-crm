@@ -1,11 +1,15 @@
+import { telegramStartLink } from '../notifications/telegram-contract.js';
 import { AppointmentStatus } from '../../generated/prisma/client.js';
-import { env } from '../../config/env.js';
 import { audit, type AuditRequestContext } from '../../lib/audit.js';
 import { now as clockNow } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
-import { isExclusionConstraintError } from '../../middleware/error-handler.js';
-import { assertNoSlotOverlap, lockMastersForUpdate } from '../appointments/appointments.service.js';
+import { isExclusionConstraintError } from '../../lib/database-errors.js';
+import {
+  lockAppointment,
+  assertNoSlotOverlap,
+  lockMastersForUpdate,
+} from '../appointments/appointments.service.js';
 import { EDITABLE_APPOINTMENT_STATUSES } from '../appointments/status-transitions.js';
 import {
   buildPublicPrepaymentBlock,
@@ -60,7 +64,7 @@ export interface PublicManageAppointmentDto {
     canReschedule: boolean;
     rescheduleDisabledReason: ManageDisableReason | null;
   };
-  telegramBotUrl: string;
+  telegramBotUrl: string | null;
   prepayment: PublicPrepaymentBlock | null;
 }
 
@@ -168,7 +172,7 @@ function serializeManageAppointment(
       allowClientReschedule: appt.company.allowClientReschedule,
     },
     actions: computeActions(appt, appt.company, currentNow),
-    telegramBotUrl: `https://t.me/${env.TELEGRAM_BOT_USERNAME.trim() || 'zapis_kg_bot'}?start=client_${appt.manageToken}`,
+    telegramBotUrl: telegramStartLink('client_' + appt.manageToken),
     prepayment: buildPublicPrepaymentBlock(appt, appt.company, appt.service.name),
   };
 }
@@ -213,7 +217,7 @@ export async function cancelPublicManageAppointment(
   }
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Appointment" WHERE "id" = ${appt.id}::uuid FOR UPDATE`;
+    await lockAppointment(tx, appt.companyId, appt.id);
     const freshAppt = await resolveManageAppointment(token, tx);
     const freshActions = computeActions(freshAppt, freshAppt.company, currentNow);
     if (!freshActions.canCancel) {
@@ -226,7 +230,7 @@ export async function cancelPublicManageAppointment(
     }
 
     const row = await tx.appointment.update({
-      where: { id: freshAppt.id },
+      where: { id: freshAppt.id, companyId: appt.companyId },
       data: {
         status: AppointmentStatus.CANCELLED,
         cancelledBy: 'CLIENT',
@@ -241,7 +245,7 @@ export async function cancelPublicManageAppointment(
       },
     });
 
-    await cancelPendingReminders(tx, row.id);
+    await cancelPendingReminders(tx, row.companyId, row.id);
 
     await notifyCompanyStaff(tx, {
       kind: 'CLIENT_CANCELLED',
@@ -295,10 +299,12 @@ export async function reschedulePublicManageAppointment(
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      await lockMastersForUpdate(tx, [appt.masterId]);
-      await tx.$queryRaw`SELECT "id" FROM "Appointment" WHERE "id" = ${appt.id}::uuid FOR UPDATE`;
+      await lockMastersForUpdate(tx, appt.companyId, [appt.masterId]);
+      await lockAppointment(tx, appt.companyId, appt.id);
       const freshAppt = await resolveManageAppointment(token, tx);
       const freshActions = computeActions(freshAppt, freshAppt.company, currentNow);
+      if (freshAppt.masterId !== appt.masterId)
+        throw new AppError('CONFLICT', 409, 'Appointment changed, reload and retry');
       if (!freshActions.canReschedule) {
         throw new AppError('CHANGE_NOT_ALLOWED', 422, 'Appointment cannot be rescheduled', [
           {
@@ -328,7 +334,7 @@ export async function reschedulePublicManageAppointment(
       });
 
       const row = await tx.appointment.update({
-        where: { id: appt.id },
+        where: { id: appt.id, companyId: appt.companyId },
         data: {
           startAt: input.startAt,
           endAt,
@@ -342,7 +348,7 @@ export async function reschedulePublicManageAppointment(
         },
       });
 
-      await cancelPendingReminders(tx, row.id);
+      await cancelPendingReminders(tx, row.companyId, row.id);
       await scheduleAppointmentReminders(tx, {
         appointment: row,
         company: row.company,

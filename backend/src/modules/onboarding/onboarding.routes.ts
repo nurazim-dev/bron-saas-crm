@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { Role } from '../../generated/prisma/client.js';
 import { authenticate, getAuthActor } from '../../middleware/authenticate.js';
 import { requireWritableSubscription } from '../../middleware/billing.js';
-import { requireRole } from '../../middleware/require-role.js';
+import { requirePermission } from '../../middleware/require-role.js';
 import { getValidatedBody, validate } from '../../middleware/validate.js';
 import { type ApplyOnboardingBody, applyOnboardingBodySchema } from './onboarding.schemas.js';
 import {
@@ -15,7 +14,7 @@ import {
 
 export const onboardingRouter = Router();
 onboardingRouter.use(authenticate);
-onboardingRouter.use(requireRole(Role.OWNER));
+onboardingRouter.use(requirePermission('organization.manage'));
 
 onboardingRouter.get('/', async (req, res) => {
   const actor = getAuthActor(req);

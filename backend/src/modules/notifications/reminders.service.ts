@@ -49,11 +49,13 @@ function applyQuietHours(
 
 export async function cancelPendingReminders(
   tx: TransactionClient,
+  companyId: string,
   appointmentId: string,
 ): Promise<void> {
   await tx.outboxMessage.updateMany({
     where: {
       appointmentId,
+      companyId,
       status: OutboxStatus.PENDING,
       kind: { in: [...REMINDER_KINDS] },
     },
@@ -361,7 +363,7 @@ export async function markManualReminderSent(actor: AuthenticatedActor, appointm
   }
 
   const updated = await prisma.appointment.update({
-    where: { id: existing.id },
+    where: { id: existing.id, companyId: actor.companyId },
     data: { manualReminderSentAt: currentNow },
     select: { id: true, manualReminderSentAt: true },
   });
@@ -385,7 +387,7 @@ export function registerReminderOutboxHooks(): void {
       }
 
       const appt = await db.appointment.findUnique({
-        where: { id: message.appointmentId },
+        where: { id: message.appointmentId, companyId: message.companyId },
         include: {
           company: {
             include: {
@@ -413,7 +415,7 @@ export function registerReminderOutboxHooks(): void {
         return { skip: true, reason: 'REMINDER_MODE_CHANGED' };
       }
 
-      if (message.channel !== NotificationChannel.TELEGRAM && company.subscription) {
+      if (company.subscription) {
         const settings = await getPlatformSettings(db);
         const billingState = computeBillingState(
           {
@@ -429,6 +431,11 @@ export function registerReminderOutboxHooks(): void {
           return { skip: true, reason: 'COMPANY_LOCKED' };
         }
 
+        // Linked Telegram reminders are independent of the paid SMS/WhatsApp quota.
+        if (message.channel === NotificationChannel.TELEGRAM) return { skip: false };
+        if (!company.subscription.plan.featureAutoReminders) {
+          return { skip: true, reason: 'FEATURE_NOT_IN_PLAN' };
+        }
         const cap = company.subscription.plan.maxRemindersPerMonth;
         if (cap !== null) {
           const localDt = DateTime.fromJSDate(currentNow, { zone: company.timezone });
@@ -440,6 +447,7 @@ export function registerReminderOutboxHooks(): void {
             where: {
               companyId: company.id,
               kind: { in: [...REMINDER_KINDS] },
+              channel: { in: [NotificationChannel.SMS, NotificationChannel.WHATSAPP] },
               status: OutboxStatus.SENT,
               sentAt: { gte: monthStartUtc, lt: nextMonthStartUtc },
             },
@@ -466,6 +474,7 @@ export function registerReminderOutboxHooks(): void {
                     companyId: company.id,
                     userId: owner.id,
                     kind: 'PLAN_REMINDER_CAP_REACHED',
+                    createdAt: currentNow,
                     title: 'Лимит авто-напоминаний исчерпан',
                     body: `Достигнут месячный лимит (${cap}) авто-напоминаний. Перейдите на более высокий тариф.`,
                   },

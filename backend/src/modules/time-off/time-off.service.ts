@@ -125,7 +125,7 @@ export async function createTimeOffForActor(
   const { startAt, endAt } = resolveRangeUtc(input, company.timezone);
 
   return prisma.$transaction(async (tx) => {
-    await lockMastersForUpdate(tx, [targetUser.id]);
+    await lockMastersForUpdate(tx, actor.companyId, [targetUser.id]);
 
     const created = await tx.timeOff.create({
       data: {
@@ -227,10 +227,10 @@ export async function updateTimeOffForActor(
   }
 
   return prisma.$transaction(async (tx) => {
-    await lockMastersForUpdate(tx, [existing.userId]);
+    await lockMastersForUpdate(tx, actor.companyId, [existing.userId]);
 
     const updated = await tx.timeOff.update({
-      where: { id: existing.id },
+      where: { id: existing.id, companyId: actor.companyId },
       data: {
         ...(input.kind !== undefined ? { kind: input.kind } : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
@@ -294,8 +294,8 @@ export async function deleteTimeOffForActor(
   }
 
   await prisma.$transaction(async (tx) => {
-    await lockMastersForUpdate(tx, [existing.userId]);
-    await tx.timeOff.delete({ where: { id: existing.id } });
+    await lockMastersForUpdate(tx, actor.companyId, [existing.userId]);
+    await tx.timeOff.delete({ where: { id: existing.id, companyId: actor.companyId } });
     await audit(tx, {
       actorType: 'USER',
       actorId: actor.userId,

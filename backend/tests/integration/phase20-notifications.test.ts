@@ -310,14 +310,44 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
     const badSecret = await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'wrong-secret')
-      .send({ message: { chat: { id: 998877 }, text: `/start ${code}` } });
+      .send({
+        update_id: 100,
+        message: { chat: { type: 'private', id: 998877 }, text: `/start ${code}` },
+      });
     expect(badSecret.status).toBe(403);
 
+    const webhook = () =>
+      request(app)
+        .post('/api/v1/telegram/webhook')
+        .set('x-telegram-bot-api-secret-token', 'test-webhook-secret');
+    await webhook()
+      .send({ update_id: 95, message: { chat: { id: 998877, type: 'private' }, text: [] } })
+      .expect(400);
+    await webhook()
+      .send({
+        update_id: 96,
+        message: { chat: { id: 998877, type: 'group' }, text: `/start ${code}` },
+      })
+      .expect(200);
+    await webhook()
+      .send({
+        update_id: 97,
+        callback_query: {
+          id: 'group',
+          message: { chat: { id: 998877, type: 'supergroup' } },
+          data: `/start ${code}`,
+        },
+      })
+      .expect(200);
+    expect(await prisma.outboxMessage.count({ where: { recipient: '998877' } })).toBe(0);
     // Valid webhook secret -> links user1
     const goodHook = await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'test-webhook-secret')
-      .send({ message: { chat: { id: 998877 }, text: `/start ${code}` } });
+      .send({
+        update_id: 101,
+        message: { chat: { type: 'private', id: 998877 }, text: `/start ${code}` },
+      });
     expect(goodHook.status).toBe(200);
 
     const settings1 = await request(app)
@@ -340,7 +370,10 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
     await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'test-webhook-secret')
-      .send({ message: { chat: { id: 998877 }, text: `/start ${code2}` } });
+      .send({
+        update_id: 102,
+        message: { chat: { type: 'private', id: 998877 }, text: `/start ${code2}` },
+      });
 
     const settings2 = await request(app)
       .get('/api/v1/me/notification-settings')
@@ -353,7 +386,7 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
     await request(app)
       .post('/api/v1/telegram/webhook')
       .set('x-telegram-bot-api-secret-token', 'test-webhook-secret')
-      .send({ message: { chat: { id: 998877 }, text: '/stop' } });
+      .send({ update_id: 103, message: { chat: { type: 'private', id: 998877 }, text: '/stop' } });
 
     const settings1AfterStop = await request(app)
       .get('/api/v1/me/notification-settings')
@@ -586,12 +619,32 @@ describe('Phase 20: Staff notifications, Telegram linking & client reminders', (
       where: { companyId: company.id, userId: owner.id, kind: 'PLAN_REMINDER_CAP_REACHED' },
     });
     expect(capNotif).toHaveLength(1);
+    expect(capNotif[0]?.createdAt.toISOString()).toBe('2026-11-21T08:05:00.000Z');
 
     // 4. Plan without featureAutoReminders -> 402 FEATURE_NOT_IN_PLAN
     await prisma.plan.updateMany({
       where: { code: { startsWith: 'p20-plan-' } },
       data: { featureAutoReminders: false },
     });
+    const queued = backfilled.find((row) => row.channel !== NotificationChannel.TELEGRAM);
+    if (!queued) throw Error('Expected an automatic client reminder');
+    await prisma.outboxMessage.create({
+      data: {
+        companyId: company.id,
+        appointmentId: appt2.id,
+        channel: queued.channel,
+        kind: queued.kind,
+        recipient: queued.recipient,
+        payload: {},
+        scheduledFor: queued.scheduledFor,
+        dedupeKey: 'queued-before-downgrade',
+      },
+    });
+    await runOutboxDispatcherOnce();
+    expect(fakeClient.sent).toHaveLength(1);
+    expect(
+      await prisma.outboxMessage.findUnique({ where: { dedupeKey: 'queued-before-downgrade' } }),
+    ).toMatchObject({ status: 'SKIPPED', lastError: 'FEATURE_NOT_IN_PLAN' });
     const freshOwnerToken = signAccessToken({
       sub: owner.id,
       companyId: company.id,

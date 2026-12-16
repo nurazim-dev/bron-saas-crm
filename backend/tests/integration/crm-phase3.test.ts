@@ -395,6 +395,21 @@ describe('Phase 3 CRM: tags, segments, merge, import, global search, CRM analyti
     // Source is still unmerged after preview
     await request(app).get(`/api/v1/clients/${source.id}`).set(authA).expect(200);
 
+    await request(app)
+      .patch('/api/v1/clients/' + source.id)
+      .set(authA)
+      .send({ email: 'Client@Example.test', locale: 'KY' })
+      .expect(200);
+    const pay = { companyId: ownerA.company.id, clientId: source.id, method: 'CASH' as const };
+    await prisma.businessPayment.createMany({
+      data: [
+        { ...pay, kind: 'PAYMENT', amount: '400.30', status: 'CONFIRMED' },
+        { ...pay, kind: 'PREPAYMENT', amount: '100.00', status: 'CONFIRMED' },
+        { ...pay, kind: 'REFUND', amount: '50.10', status: 'CONFIRMED' },
+        { ...pay, kind: 'PAYMENT', amount: '700.00', status: 'PENDING' },
+        { ...pay, kind: 'PAYMENT', amount: '800.00', status: 'REJECTED' },
+      ],
+    });
     // Execute merge
     const execRes = await request(app)
       .post('/api/v1/clients/merge')
@@ -422,6 +437,21 @@ describe('Phase 3 CRM: tags, segments, merge, import, global search, CRM analyti
       .get(`/api/v1/clients/${target.id}`)
       .set(authA)
       .expect(200);
+    expect(targetDetail.body).toMatchObject({
+      data: { client: { email: 'client@example.test', confirmedNetKgs: '450.20' } },
+    });
+    expect(
+      await prisma.businessPayment.count({
+        where: { companyId: ownerA.company.id, clientId: source.id },
+      }),
+    ).toBe(0);
+    expect(
+      (
+        await prisma.client.findFirstOrThrow({
+          where: { id: source.id, companyId: ownerA.company.id },
+        })
+      ).email,
+    ).toBeNull();
     const detailData = (
       targetDetail.body as {
         data: {
@@ -706,6 +736,14 @@ describe('Phase 3 CRM: tags, segments, merge, import, global search, CRM analyti
         .data.staff[0],
     ).toMatchObject({ email: null, phone: null });
 
+    const early = await request(app)
+      .get('/api/v1/analytics/crm')
+      .set(authA)
+      .query({ from: '2001-01-01', to: '2001-01-02' })
+      .expect(200);
+    expect(early.body).toMatchObject({
+      data: { retentionRate: null, retentionCohort: { prior: 0, retained: 0 } },
+    });
     // CRM analytics
     const crmRes = await request(app)
       .get('/api/v1/analytics/crm')

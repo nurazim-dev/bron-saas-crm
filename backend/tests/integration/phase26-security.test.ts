@@ -204,7 +204,7 @@ describe('Phase 26: Security Sweeps, Isolation & Redaction', () => {
       const req = request(app)[w.method](w.url).set('Authorization', `Bearer ${ownerToken}`);
       const res = w.body ? await req.send(w.body) : await req;
       expect(res.status, `LOCKED ${w.method.toUpperCase()} ${w.url}`).toBe(402);
-      expect(asErr(res.body).error.code).toBe('SUBSCRIPTION_REQUIRED');
+      expect(asErr(res.body).error.code).toBe('SUBSCRIPTION_LOCKED');
     }
 
     // Impersonation read-only (403) even when subscription is ACTIVE
@@ -325,6 +325,9 @@ describe('Phase 26: Security Sweeps, Isolation & Redaction', () => {
     expect(logged).not.toContain('ABCD-1234');
     expect(logged).toContain('[REDACTED]');
 
+    expect(scrubSensitiveUrl('/api/v1/public/manage/private-value/reschedule?token=second')).toBe(
+      '/api/v1/public/manage/[REDACTED]/reschedule?token=[REDACTED]',
+    );
     expect(scrubSensitiveUrl('/api/v1/public/appointments?manageToken=secret123')).toBe(
       '/api/v1/public/appointments?manageToken=[REDACTED]',
     );

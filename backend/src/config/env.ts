@@ -66,7 +66,7 @@ const envSchema = z
     SMTP_SECURE: booleanStringSchema(false),
     SMTP_USER: z.string().default(''),
     SMTP_PASS: z.string().default(''),
-    MAIL_FROM: z.string().trim().min(3).default('Zapis.kg <noreply@zapis.kg>'),
+    MAIL_FROM: z.string().trim().min(3).default('Zapis KG <noreply@zapis.example>'),
     TELEGRAM_MODE: z.enum(['off', 'polling', 'webhook']).default('off'),
     TELEGRAM_BOT_TOKEN: z.string().default(''),
     TELEGRAM_BOT_USERNAME: z.string().default(''),

@@ -41,7 +41,11 @@ export interface ClientListItemDto {
 }
 
 export interface ClientDetailDto {
-  client: ClientListItemDto & { locale: 'RU' | 'KY' };
+  client: ClientListItemDto & {
+    locale: 'RU' | 'KY' | 'EN';
+    email?: string | null;
+    confirmedNetKgs?: string;
+  };
   appointments: Array<{
     id: string;
     startAt: string;
@@ -102,7 +106,13 @@ export async function getClientDetail(
 
 export async function updateClient(
   id: string,
-  payload: { name?: string; notes?: string | null; isBlocked?: boolean },
+  payload: {
+    name?: string;
+    notes?: string | null;
+    isBlocked?: boolean;
+    email?: string | null;
+    locale?: 'RU' | 'KY' | 'EN';
+  },
 ) {
   const res = await apiClient.patch<ApiSuccessEnvelope<ClientListItemDto>>(
     `/clients/${id}`,

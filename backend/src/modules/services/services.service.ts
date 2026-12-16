@@ -237,47 +237,51 @@ export async function deleteServiceForCompany(
   serviceId: string,
   auditMeta?: { actorId?: string; context?: AuditRequestContext },
 ): Promise<void> {
-  const existing = await prisma.service.findFirst({
-    where: { id: serviceId, companyId },
-  });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Service not found');
-  }
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Service" WHERE id=${serviceId}::uuid AND "companyId"=${companyId}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+    const existing = await tx.service.findFirst({
+      where: { id: serviceId, companyId },
+    });
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, 'Service not found');
+    }
 
-  const now = clockNow();
-  const upcomingCount = await prisma.appointment.count({
-    where: {
+    const now = clockNow();
+    const upcomingCount = await tx.appointment.count({
+      where: {
+        companyId,
+        OR: [{ serviceId }, { items: { some: { serviceId, companyId } } }],
+        status: { in: [...UPCOMING_ACTIVE_STATUSES] },
+        startAt: { gte: now },
+      },
+    });
+
+    if (upcomingCount > 0) {
+      throw new AppError(
+        'HAS_UPCOMING_APPOINTMENTS',
+        409,
+        `Cannot delete service with ${upcomingCount} upcoming scheduled appointment(s)`,
+        [
+          {
+            message: `Service has ${upcomingCount} upcoming scheduled appointment(s)`,
+            upcomingAppointmentsCount: upcomingCount,
+          },
+        ],
+      );
+    }
+
+    await tx.masterService.deleteMany({ where: { serviceId, service: { companyId } } });
+    await tx.branchService.deleteMany({ where: { companyId, serviceId } });
+    await tx.service.update({ where: { id: serviceId, companyId }, data: { deletedAt: now } });
+    await audit(tx, {
+      actorType: AuditActor.USER,
+      actorId: auditMeta?.actorId ?? null,
       companyId,
-      OR: [{ serviceId }, { items: { some: { serviceId, companyId } } }],
-      status: { in: [...UPCOMING_ACTIVE_STATUSES] },
-      startAt: { gte: now },
-    },
-  });
-
-  if (upcomingCount > 0) {
-    throw new AppError(
-      'HAS_UPCOMING_APPOINTMENTS',
-      409,
-      `Cannot delete service with ${upcomingCount} upcoming scheduled appointment(s)`,
-      [
-        {
-          message: `Service has ${upcomingCount} upcoming scheduled appointment(s)`,
-          upcomingAppointmentsCount: upcomingCount,
-        },
-      ],
-    );
-  }
-
-  await prisma.masterService.deleteMany({ where: { serviceId } });
-  await prisma.service.delete({ where: { id: serviceId } });
-  await audit(prisma, {
-    actorType: AuditActor.USER,
-    actorId: auditMeta?.actorId ?? null,
-    companyId,
-    action: 'service.delete',
-    entityType: 'Service',
-    entityId: serviceId,
-    metadata: { name: existing.name },
-    context: auditMeta?.context,
+      action: 'service.delete',
+      entityType: 'Service',
+      entityId: serviceId,
+      metadata: { name: existing.name },
+      context: auditMeta?.context,
+    });
   });
 }

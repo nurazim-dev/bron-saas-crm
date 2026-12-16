@@ -1,4 +1,5 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { type TelegramUpdate, telegramStartLink, isPrivateUpdate } from './telegram-contract.js';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env } from '../../config/env.js';
 import {
   AppointmentStatus,
@@ -30,23 +31,6 @@ import type { TelegramReplyMarkup } from './providers/types.js';
 
 function sha256Hex(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
-}
-
-export interface TelegramWebhookUpdate {
-  update_id?: number;
-  message?: {
-    message_id?: number;
-    text?: string;
-    chat?: { id?: number | string; type?: string };
-  };
-  callback_query?: {
-    id?: string;
-    data?: string;
-    message?: {
-      message_id?: number;
-      chat?: { id?: number | string; type?: string };
-    };
-  };
 }
 
 const STATUS_LABELS_RU: Record<AppointmentStatus, string> = {
@@ -209,11 +193,10 @@ async function issueTelegramLinkCodeForUser(companyId: string, userId: string) {
     },
   });
 
-  const botUsername = env.TELEGRAM_BOT_USERNAME.trim() || 'zapis_kg_bot';
   return {
     code,
     expiresAt: expiresAt.toISOString(),
-    deepLink: `https://t.me/${botUsername}?start=${code}`,
+    deepLink: telegramStartLink(code),
   };
 }
 
@@ -275,7 +258,7 @@ async function queueReply(
     kind: 'GENERIC',
     recipient: chatId,
     payload: {
-      subject: 'Zapis.kg',
+      subject: 'Zapis KG',
       text,
       ...(options?.telegramHtml ? { telegramHtml: options.telegramHtml } : {}),
       ...(options?.replyMarkup ? { replyMarkup: options.replyMarkup } : {}),
@@ -372,7 +355,8 @@ async function resolveActiveStaffByChatId(tx: DbClient, chatId: string) {
   };
 }
 
-export async function processTelegramUpdate(update: TelegramWebhookUpdate): Promise<void> {
+export async function processTelegramUpdate(update: TelegramUpdate): Promise<void> {
+  if (!isPrivateUpdate(update)) return;
   const isCallback = Boolean(update.callback_query);
   const rawChatId = isCallback
     ? update.callback_query?.message?.chat?.id
@@ -391,7 +375,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
     await tryAnswerCallbackQuery(update.callback_query.id);
   }
 
-  const updateKeyId = update.update_id ?? randomUUID();
+  const updateKeyId = update.update_id;
   const baseKey = `telegram-update:${chatId}:${updateKeyId}`;
 
   // Handle status change or client cancel outside the advisory-locked transaction when needed,
@@ -424,7 +408,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
         await queueReply(
           prisma,
           chatId,
-          'Аккаунт сотрудника не привязан. Подключите Telegram в кабинете Zapis.kg.',
+          'Аккаунт сотрудника не привязан. Подключите Telegram в кабинете Zapis KG.',
           baseKey,
         );
         return;
@@ -604,7 +588,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
         });
         if (!user) {
           await reply(
-            'Код привязки недействителен или истёк. Запросите новую ссылку в кабинете Zapis.kg.',
+            'Код привязки недействителен или истёк. Запросите новую ссылку в кабинете Zapis KG.',
           );
           return;
         }
@@ -614,7 +598,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
         });
         if (existing) {
           await reply(
-            'Этот Telegram уже привязан к другому аккаунту Zapis.kg. Сначала отправьте /stop.',
+            'Этот Telegram уже привязан к другому аккаунту Zapis KG. Сначала отправьте /stop.',
             user.companyId,
           );
           return;
@@ -664,7 +648,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
         where: { telegramChatId: chatId },
         data: { telegramChatId: null },
       });
-      await reply('Уведомления Zapis.kg отключены.', users[0]?.companyId);
+      await reply('Уведомления Zapis KG отключены.', users[0]?.companyId);
       return;
     }
 
@@ -754,7 +738,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
 
     if (!staffCtx) {
       await reply(
-        'Откройте ссылку привязки из личного кабинета Zapis.kg (или со страницы вашей записи), чтобы подключить Telegram-бот.',
+        'Откройте ссылку привязки из личного кабинета Zapis KG (или со страницы вашей записи), чтобы подключить Telegram-бот.',
       );
       return;
     }
@@ -989,7 +973,7 @@ export async function processTelegramUpdate(update: TelegramWebhookUpdate): Prom
 
     // 9. Default /menu, /start (when already linked), or unknown text -> show smart dashboard menu
     const welcomeText = [
-      `👋 Кабинет Zapis.kg в Telegram`,
+      `👋 Кабинет Zapis KG в Telegram`,
       `Компания: ${company.name}`,
       `Сотрудник: ${activeMember.name} (${ROLE_LABELS_RU[activeMember.role]})`,
       '',

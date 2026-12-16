@@ -452,25 +452,23 @@ export async function cancelPendingPaymentClaim(
   paymentId: string,
   auditContext?: AuditRequestContext,
 ): Promise<SubscriptionPaymentDto> {
-  const existing = await prisma.subscriptionPayment.findFirst({
-    where: { id: paymentId, companyId },
-    include: { plan: { select: { code: true, name: true } } },
-  });
-
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Payment claim not found');
-  }
-
-  if (existing.status !== PaymentStatus.PENDING || existing.source !== PaymentSource.CLAIM) {
-    throw new AppError('ALREADY_REVIEWED', 409, 'Only pending payment claims can be cancelled');
-  }
-
   const updated = await prisma.$transaction(async (tx) => {
-    const res = await tx.subscriptionPayment.update({
-      where: { id: existing.id },
+    const changed = await tx.subscriptionPayment.updateMany({
+      where: {
+        id: paymentId,
+        companyId,
+        status: PaymentStatus.PENDING,
+        source: PaymentSource.CLAIM,
+      },
       data: { status: PaymentStatus.CANCELLED },
+    });
+    const res = await tx.subscriptionPayment.findFirst({
+      where: { id: paymentId, companyId },
       include: { plan: { select: { code: true, name: true } } },
     });
+    if (!res) throw new AppError('NOT_FOUND', 404, 'Payment claim not found');
+    if (!changed.count)
+      throw new AppError('ALREADY_REVIEWED', 409, 'Only pending payment claims can be cancelled');
 
     await audit(tx, {
       actorType: AuditActor.USER,
@@ -478,7 +476,7 @@ export async function cancelPendingPaymentClaim(
       companyId,
       action: 'billing.payment_claim_cancel',
       entityType: 'SubscriptionPayment',
-      entityId: existing.id,
+      entityId: paymentId,
       context: auditContext,
     });
 
@@ -984,7 +982,7 @@ export async function assertWritableSubscription(companyId: string): Promise<voi
   const { computed } = await loadSubscriptionWithPlanAndSettings(companyId);
   if (computed.state === SubscriptionStatus.LOCKED) {
     throw new AppError(
-      'SUBSCRIPTION_REQUIRED',
+      'SUBSCRIPTION_LOCKED',
       402,
       'Subscription has expired. Renew your plan to make changes.',
     );
@@ -1008,7 +1006,7 @@ export async function assertPlanFeature(companyId: string, feature: PlanFeatureK
   const { sub, computed } = await loadSubscriptionWithPlanAndSettings(companyId);
   if (computed.state === SubscriptionStatus.LOCKED) {
     throw new AppError(
-      'SUBSCRIPTION_REQUIRED',
+      'SUBSCRIPTION_LOCKED',
       402,
       'Subscription has expired. Renew your plan to make changes.',
     );
@@ -1038,7 +1036,7 @@ export async function assertOptionalPlanFeature(
   const computed = computeBillingState(sub, clockNow(), { graceDays: settings.graceDays });
   if (computed.state === SubscriptionStatus.LOCKED) {
     throw new AppError(
-      'SUBSCRIPTION_REQUIRED',
+      'SUBSCRIPTION_LOCKED',
       402,
       'Subscription has expired. Renew your plan to make changes.',
     );
@@ -1105,26 +1103,21 @@ export async function assertWithinMonthlyAppointmentLimit(
   companyId: string,
   startAt: Date,
   additionalCount = 1,
+  db: DbClient = prisma,
 ): Promise<void> {
-  const [sub, company] = await Promise.all([
-    prisma.subscription.findUnique({
-      where: { companyId },
-      include: { plan: true },
-    }),
-    prisma.company.findUnique({
-      where: { id: companyId },
-      select: { timezone: true },
-    }),
-  ]);
-  if (!sub || sub.plan.maxAppointmentsPerMonth === null) {
-    return;
-  }
+  const sub = await db.subscription.findUnique({ where: { companyId }, include: { plan: true } });
+  if (!sub || sub.plan.maxAppointmentsPerMonth === null) return;
+  const company = await db.company.findUnique({
+    where: { id: companyId },
+    select: { timezone: true },
+  });
   const timezone = company?.timezone ?? 'Asia/Bishkek';
   const localDt = DateTime.fromJSDate(startAt, { zone: timezone });
   const monthStartUtc = localDt.startOf('month').toUTC().toJSDate();
   const nextMonthStartUtc = localDt.startOf('month').plus({ months: 1 }).toUTC().toJSDate();
 
-  const monthlyCount = await prisma.appointment.count({
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${companyId} || ':month:' || ${monthStartUtc.toISOString()},0))`;
+  const monthlyCount = await db.appointment.count({
     where: {
       companyId,
       status: { not: AppointmentStatus.CANCELLED },

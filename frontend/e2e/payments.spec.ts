@@ -105,18 +105,28 @@ test('Phase 4 Payments: manual business payments, proof upload without auto-conf
     true,
   );
   await page.screenshot({
-    path: '../artifacts/bron-payments/payments-desktop.png',
+    path: '../.tmp/finance-qa/payments-desktop.png',
     fullPage: true,
     animations: 'disabled',
   });
 
   // Check mobile viewport (360x800) zero horizontal overflow & screenshot
   await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole('button', { name: 'Добавить расход' }).click();
+  await page.getByLabel('Статья расхода').fill('Расходные материалы');
+  await page.getByLabel('Сумма расхода').fill('50,25');
+  await page.getByRole('button', { name: 'Сохранить расход' }).click();
+  await expect(page.getByTestId('after-expenses')).toHaveText('299,75 сом');
+  await page.getByRole('button', { name: 'Аннулировать', exact: true }).click();
+  await page.getByLabel('Причина аннулирования').fill('Двойной ввод');
+  await page.getByRole('button', { name: 'Подтвердить аннулирование' }).click();
+  await expect(page.getByTestId('after-expenses')).toHaveText('350 сом');
+  await expect(page.getByText(/Аннулировано — Двойной ввод/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
   await page.screenshot({
-    path: '../artifacts/bron-payments/payments-mobile.png',
+    path: '../.tmp/finance-qa/payments-mobile.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -141,7 +151,7 @@ test('Phase 4 Payments: manual business payments, proof upload without auto-conf
   await expect(page.getByRole('button', { name: 'bill-proof.png' }).first()).toBeVisible();
   await expect(page.getByText(/находится на проверке/)).toBeVisible();
   await page.screenshot({
-    path: '../artifacts/bron-payments/billing-proof.png',
+    path: '../.tmp/finance-qa/billing-proof.png',
     fullPage: true,
     animations: 'disabled',
   });

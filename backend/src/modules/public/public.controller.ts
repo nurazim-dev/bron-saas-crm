@@ -57,7 +57,8 @@ export const getPublicAvailabilityController: RequestHandler = async (req, res) 
 export const createPublicAppointmentController: RequestHandler = async (req, res) => {
   const { slug } = getValidatedParams<CompanySlugParams>(req);
   const body = getValidatedBody<CreatePublicAppointmentBody>(req);
-  const result = await createPublicAppointmentBySlug(slug, body);
+  const result = await createPublicAppointmentBySlug(slug, body, req.get('Idempotency-Key'));
+  res.setHeader('Cache-Control', 'no-store');
   res.status(201).json({ data: result });
 };
 

@@ -13,6 +13,7 @@ import {
   AppointmentDetailsModal,
   AppointmentFormDialog,
 } from '@/components/appointments/appointment-dialogs';
+import { Agenda } from '@/components/schedule/agenda';
 import { PeriodCalendar } from '@/components/schedule/period-calendar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -81,6 +82,7 @@ export default function SchedulePage() {
   const [moveNotice, setMoveNotice] = useState('');
   const [selectedDate, setSelectedDate] = useState(() => getTodayLocalDateInTz(timezone));
   const [view, setView] = useState<CalendarView>('day');
+  const [status, setStatus] = useState<string>('ALL');
   const [selectedServiceFilter, setSelectedServiceFilter] = useState('ALL');
   const period = useMemo(
     () => getCalendarPeriod(selectedDate, view, timezone),
@@ -182,11 +184,12 @@ export default function SchedulePage() {
     () =>
       appointments.filter(
         (appointment) =>
+          (status === 'ALL' || appointment.status === status) &&
           (selectedMasterFilter === 'ALL' || appointment.masterId === selectedMasterFilter) &&
           (selectedServiceFilter === 'ALL' ||
             (appointment.serviceIds ?? [appointment.serviceId]).includes(selectedServiceFilter)),
       ),
-    [appointments, selectedMasterFilter, selectedServiceFilter],
+    [appointments, selectedMasterFilter, selectedServiceFilter, status],
   );
 
   function selectDate(date: string) {
@@ -314,7 +317,7 @@ export default function SchedulePage() {
         {moveNotice}
       </p>
       {/* Header & Controls */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{ru.schedulePage.title}</h1>
           <p className="mt-0.5 text-sm capitalize text-muted-foreground">
@@ -333,7 +336,7 @@ export default function SchedulePage() {
               aria-label={
                 view === 'day'
                   ? ru.schedulePage.prevDayLabel
-                  : view === 'week'
+                  : view === 'week' || view === 'agenda'
                     ? 'Предыдущая неделя'
                     : 'Предыдущий месяц'
               }
@@ -359,7 +362,7 @@ export default function SchedulePage() {
               aria-label={
                 view === 'day'
                   ? ru.schedulePage.nextDayLabel
-                  : view === 'week'
+                  : view === 'week' || view === 'agenda'
                     ? 'Следующая неделя'
                     : 'Следующий месяц'
               }
@@ -383,17 +386,19 @@ export default function SchedulePage() {
           <div
             role="group"
             aria-label="Вид календаря"
-            className="flex rounded-lg border bg-card p-1"
+            className="grid w-full grid-cols-4 rounded-lg border bg-card p-1 sm:flex sm:w-auto"
           >
             {(
               [
                 ['day', 'День'],
+                ['agenda', 'Список'],
                 ['week', 'Неделя'],
                 ['month', 'Месяц'],
               ] as const
             ).map(([value, label]) => (
               <Button
                 key={value}
+                className="min-h-11 min-w-0 px-2 text-xs sm:text-sm"
                 variant={view === value ? 'secondary' : 'ghost'}
                 aria-pressed={view === value}
                 onClick={() => {
@@ -404,6 +409,19 @@ export default function SchedulePage() {
               </Button>
             ))}
           </div>
+          <select
+            aria-label="Фильтр по статусу"
+            className="min-h-11 max-w-full rounded-md border bg-card px-3 text-sm"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="ALL">Все статусы</option>
+            {Object.entries(ru.appointmentStatuses).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
           <select
             aria-label="Фильтр по услуге"
             value={selectedServiceFilter}
@@ -457,6 +475,27 @@ export default function SchedulePage() {
         </div>
       </div>
 
+      {(selectedMasterFilter !== 'ALL' || selectedServiceFilter !== 'ALL' || status !== 'ALL') &&
+        !isLoading &&
+        !loadError && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+            <span>
+              Показано {filteredAppointments.length} из {appointments.length}. Скрытые записи могут
+              занимать время.
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setStatus('ALL');
+                setSelectedServiceFilter('ALL');
+                setSelectedMasterFilter('ALL');
+              }}
+            >
+              Сбросить фильтры
+            </Button>
+          </div>
+        )}
       {/* Loading skeleton */}
       {isLoading && <Skeleton className="h-[640px] w-full rounded-xl" />}
 
@@ -488,7 +527,18 @@ export default function SchedulePage() {
         </Card>
       )}
 
-      {!isLoading && !loadError && (
+      {!isLoading && !loadError && view === 'agenda' && (
+        <Agenda
+          appointments={filteredAppointments}
+          timezone={timezone}
+          onDay={(date) => {
+            selectDate(date);
+            selectView('day');
+          }}
+          onAppointment={setSelectedAppointment}
+        />
+      )}
+      {!isLoading && !loadError && view !== 'agenda' && (
         <div className={view === 'day' ? 'md:hidden' : ''}>
           <PeriodCalendar
             dates={period.dates}

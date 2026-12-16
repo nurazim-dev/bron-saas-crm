@@ -33,7 +33,7 @@ export default function HomePage() {
       <main id="content">
         <section className="cinema-hero">
           <div className="cinema-copy">
-            <span className="eyebrow">ZAPIS.KG / ДЛЯ БИЗНЕСА В КЫРГЫЗСТАНЕ</span>
+            <span className="eyebrow">ZAPIS KG / ДЛЯ БИЗНЕСА В КЫРГЫЗСТАНЕ</span>
             <h1>
               Вы создаёте
               <br />

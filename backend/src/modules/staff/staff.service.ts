@@ -13,6 +13,7 @@ import { hashPassword } from '../../lib/password.js';
 import { normalizePhoneE164 } from '../../lib/phone.js';
 import { prisma, prismaUnfiltered } from '../../lib/prisma.js';
 import type { AuthenticatedActor } from '../../types/express.js';
+import { lockMastersForUpdate } from '../appointments/appointments.service.js';
 import { UPCOMING_ACTIVE_STATUSES } from '../appointments/status-transitions.js';
 import {
   applyIdentityEmail,
@@ -209,12 +210,30 @@ export async function createStaffForCompany(
         existingByEmail.deletedAt !== null &&
         existingByEmail.role === Role.MASTER
       ) {
-        await prismaUnfiltered.$transaction(async (tx) => {
+        return prisma.$transaction(async (tx) => {
           if (input.isActive !== false) {
-            await assertWithinStaffLimit(companyId, 1);
+            await assertWithinStaffLimit(companyId, 1, tx);
           }
-          await tx.masterService.deleteMany({ where: { userId: existingByEmail.id } });
-          await tx.workingHours.deleteMany({ where: { userId: existingByEmail.id } });
+          const previousIdentityId = existingByEmail.identityId ?? existingIdentity?.id;
+          if (previousIdentityId) {
+            await lockIdentity(tx, previousIdentityId);
+            await assertIdentityNotShared(tx, previousIdentityId, companyId);
+          }
+          // A conditional restore is the only write allowed to bypass the deletedAt filter.
+          const restoredCount = await tx.$executeRaw`
+            UPDATE "User" SET "deletedAt" = NULL
+            WHERE id = ${existingByEmail.id}::uuid AND "companyId" = ${companyId}::uuid
+              AND "deletedAt" IS NOT NULL AND "role" = 'MASTER'
+              AND "tokenVersion" = ${existingByEmail.tokenVersion}
+          `;
+          if (restoredCount !== 1) throw new AppError('CONFLICT', 409, 'Staff member changed');
+          await tx.branchStaff.deleteMany({ where: { companyId, userId: existingByEmail.id } });
+          await tx.masterService.deleteMany({
+            where: { userId: existingByEmail.id, user: { companyId } },
+          });
+          await tx.workingHours.deleteMany({
+            where: { userId: existingByEmail.id, user: { companyId } },
+          });
           let targetIdentityId = existingByEmail.identityId ?? existingIdentity?.id ?? null;
           if (targetIdentityId) {
             await tx.identity.update({
@@ -236,7 +255,7 @@ export async function createStaffForCompany(
             targetIdentityId = createdIdentity.id;
           }
           await tx.user.update({
-            where: { id: existingByEmail.id },
+            where: { id: existingByEmail.id, companyId },
             data: {
               identityId: targetIdentityId,
               name: input.name,
@@ -249,23 +268,23 @@ export async function createStaffForCompany(
               tokenVersion: { increment: 1 },
             },
           });
-        });
 
-        const restored = await prisma.user.findUniqueOrThrow({
-          where: { id: existingByEmail.id },
-          include: staffInclude,
+          const restored = await tx.user.findUniqueOrThrow({
+            where: { id: existingByEmail.id, companyId },
+            include: staffInclude,
+          });
+          await audit(tx, {
+            actorType: AuditActor.USER,
+            actorId: auditMeta?.actorId ?? null,
+            companyId,
+            action: 'staff.create',
+            entityType: 'User',
+            entityId: restored.id,
+            metadata: { restored: true, role: restored.role, name: restored.name },
+            context: auditMeta?.context,
+          });
+          return serializeStaff(restored);
         });
-        await audit(prisma, {
-          actorType: AuditActor.USER,
-          actorId: auditMeta?.actorId ?? null,
-          companyId,
-          action: 'staff.create',
-          entityType: 'User',
-          entityId: restored.id,
-          metadata: { restored: true, role: restored.role, name: restored.name },
-          context: auditMeta?.context,
-        });
-        return serializeStaff(restored);
       }
 
       throw new AppError('CONFLICT', 409, 'Email is already in use');
@@ -533,73 +552,76 @@ export async function deleteStaffForCompany(
   staffId: string,
   auditMeta?: { actorId?: string; context?: AuditRequestContext },
 ): Promise<void> {
-  const existing = await prisma.user.findFirst({
-    where: { id: staffId, companyId },
-  });
-  if (!existing) {
-    throw new AppError('NOT_FOUND', 404, 'Staff member not found');
-  }
+  await prisma.$transaction(async (tx) => {
+    await lockMastersForUpdate(tx, companyId, [staffId]);
+    const existing = await tx.user.findFirst({
+      where: { id: staffId, companyId },
+    });
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, 'Staff member not found');
+    }
 
-  // BR-7: The OWNER can never delete himself.
-  if (existing.role === Role.OWNER) {
-    throw new AppError('FORBIDDEN', 403, 'Owner account cannot be deleted');
-  }
+    // BR-7: The OWNER can never delete himself.
+    if (existing.role === Role.OWNER) {
+      throw new AppError('FORBIDDEN', 403, 'Owner account cannot be deleted');
+    }
 
-  const now = clockNow();
-  const upcomingCount = await prisma.appointment.count({
-    where: {
-      companyId,
-      masterId: staffId,
-      status: { in: [...UPCOMING_ACTIVE_STATUSES] },
-      startAt: { gte: now },
-    },
-  });
+    const now = clockNow();
+    const upcomingCount = await tx.appointment.count({
+      where: {
+        companyId,
+        masterId: staffId,
+        status: { in: [...UPCOMING_ACTIVE_STATUSES] },
+        startAt: { gte: now },
+      },
+    });
 
-  if (upcomingCount > 0) {
-    throw new AppError(
-      'HAS_UPCOMING_APPOINTMENTS',
-      409,
-      `Cannot delete staff member with ${upcomingCount} upcoming scheduled appointment(s)`,
-      [
-        {
-          message: `Staff member has ${upcomingCount} upcoming scheduled appointment(s)`,
-          upcomingAppointmentsCount: upcomingCount,
-        },
-      ],
-    );
-  }
+    if (upcomingCount > 0) {
+      throw new AppError(
+        'HAS_UPCOMING_APPOINTMENTS',
+        409,
+        `Cannot delete staff member with ${upcomingCount} upcoming scheduled appointment(s)`,
+        [
+          {
+            message: `Staff member has ${upcomingCount} upcoming scheduled appointment(s)`,
+            upcomingAppointmentsCount: upcomingCount,
+          },
+        ],
+      );
+    }
 
-  // Soft delete and bump tokenVersion so existing sessions stop working immediately (BR-11)
-  await prisma.$transaction([
-    prisma.masterService.deleteMany({ where: { userId: staffId } }),
-    prisma.workingHours.deleteMany({ where: { userId: staffId } }),
-    prisma.staffMedia.deleteMany({ where: { companyId, userId: staffId } }),
-    prisma.authSession.updateMany({
+    // Soft delete and bump tokenVersion so existing sessions stop working immediately (BR-11)
+
+    await tx.masterService.deleteMany({ where: { userId: staffId, user: { companyId } } });
+    await tx.workingHours.deleteMany({ where: { userId: staffId, user: { companyId } } });
+    await tx.branchStaff.deleteMany({ where: { companyId, userId: staffId } });
+    await tx.staffMedia.deleteMany({ where: { companyId, userId: staffId } });
+    await tx.authSession.updateMany({
       where: { userId: staffId, companyId, revokedAt: null },
       data: { revokedAt: now },
-    }),
-    prisma.passwordResetToken.updateMany({
+    });
+    await tx.passwordResetToken.updateMany({
       where: { userId: staffId, user: { companyId }, usedAt: null },
       data: { usedAt: now },
-    }),
-    prisma.user.update({
+    });
+    await tx.user.update({
       where: { id: staffId, companyId },
       data: {
         deletedAt: now,
         tokenVersion: { increment: 1 },
       },
-    }),
-  ]);
+    });
 
-  await audit(prisma, {
-    actorType: AuditActor.USER,
-    actorId: auditMeta?.actorId ?? null,
-    companyId,
-    action: 'staff.delete',
-    entityType: 'User',
-    entityId: staffId,
-    metadata: { name: existing.name },
-    context: auditMeta?.context,
+    await audit(tx, {
+      actorType: AuditActor.USER,
+      actorId: auditMeta?.actorId ?? null,
+      companyId,
+      action: 'staff.delete',
+      entityType: 'User',
+      entityId: staffId,
+      metadata: { name: existing.name },
+      context: auditMeta?.context,
+    });
   });
 }
 
@@ -647,7 +669,7 @@ export async function replaceStaffServicesForCompany(
   );
 
   await prisma.$transaction([
-    prisma.masterService.deleteMany({ where: { userId: staffId } }),
+    prisma.masterService.deleteMany({ where: { userId: staffId, user: { companyId } } }),
     ...(input.serviceIds.length > 0
       ? [
           prisma.masterService.createMany({
@@ -669,7 +691,7 @@ export async function replaceStaffServicesForCompany(
   ]);
 
   const updated = await prisma.user.findUniqueOrThrow({
-    where: { id: staffId },
+    where: { id: staffId, companyId },
     include: staffInclude,
   });
   return serializeStaff(updated);
@@ -691,7 +713,7 @@ export async function replaceStaffWorkingHoursForCompany(
   }
 
   await prisma.$transaction([
-    prisma.workingHours.deleteMany({ where: { userId: staffId } }),
+    prisma.workingHours.deleteMany({ where: { userId: staffId, user: { companyId } } }),
     ...(input.days.length > 0
       ? [
           prisma.workingHours.createMany({
@@ -709,7 +731,7 @@ export async function replaceStaffWorkingHoursForCompany(
   ]);
 
   const updated = await prisma.user.findUniqueOrThrow({
-    where: { id: staffId },
+    where: { id: staffId, companyId },
     include: staffInclude,
   });
   return serializeStaff(updated);

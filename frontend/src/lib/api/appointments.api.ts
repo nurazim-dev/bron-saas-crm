@@ -58,8 +58,11 @@ export async function getAppointment(id: string): Promise<AppointmentDto> {
 
 export async function createAppointment(
   payload: CreateAppointmentPayload,
+  key: string,
 ): Promise<AppointmentDto> {
-  const res = await apiClient.post<ApiSuccessEnvelope<AppointmentDto>>('/appointments', payload);
+  const res = await apiClient.post<ApiSuccessEnvelope<AppointmentDto>>('/appointments', payload, {
+    headers: { 'Idempotency-Key': key },
+  });
   return res.data.data;
 }
 
@@ -101,6 +104,7 @@ export async function deleteAppointment(id: string): Promise<void> {
 }
 
 export async function getStaffAvailability(params: {
+  branchId?: string;
   masterId: string;
   serviceId?: string;
   serviceIds?: string[];
@@ -125,4 +129,25 @@ export async function listCalendarAppointments(
     rows.push(...next.data);
   }
   return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
+export interface OverviewDto {
+  date: string;
+  today: string;
+  scheduled: number;
+  completed: number;
+  cancelled: number;
+  noShow: number;
+  noShowRate: number | null;
+  visitValue: string;
+  netPayments: string | null;
+  pending: number;
+  upcoming: AppointmentDto[];
+}
+
+export async function getOverview(date?: string) {
+  const res = await apiClient.get<ApiSuccessEnvelope<OverviewDto>>('/appointments/overview', {
+    params: { date },
+  });
+  return res.data.data;
 }

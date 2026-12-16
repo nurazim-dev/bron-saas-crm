@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { AdminShell } from '@/components/admin/admin-shell';
 
 export const metadata: Metadata = {
-  title: 'Zapis.kg Admin',
+  title: 'Zapis KG Admin',
   robots: {
     index: false,
     follow: false,

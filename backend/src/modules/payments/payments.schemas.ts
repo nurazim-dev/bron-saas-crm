@@ -1,11 +1,10 @@
+import { localDateQuerySchema as ymdDateSchema } from '../availability/availability.schemas.js';
 import { z } from 'zod';
 import {
   BusinessPaymentKind,
   BusinessPaymentStatus,
   PaymentMethod,
 } from '../../generated/prisma/client.js';
-
-const ymdDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
 
 export const paymentIdParamsSchema = z.object({
   id: z.string().uuid(),
@@ -28,11 +27,32 @@ export const listBusinessPaymentsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export const businessPaymentsSummaryQuerySchema = z.object({
+const periodSchema = z.object({
   from: ymdDateSchema,
   to: ymdDateSchema,
 });
 
+export const businessPaymentsSummaryQuerySchema = periodSchema.refine(
+  (v) => v.from <= v.to,
+  'Проверьте даты периода',
+);
+export const expenseListSchema = periodSchema
+  .extend({ page: z.coerce.number().int().positive().max(100000).default(1) })
+  .strict()
+  .refine((v) => v.from <= v.to, 'Проверьте даты периода');
+export const expenseSchema = z
+  .object({
+    requestId: z.uuid(),
+    category: z.string().trim().min(1).max(80),
+    spentOn: ymdDateSchema,
+    amount: z
+      .string()
+      .regex(/^\d{1,8}(?:\.\d{1,2})?$/)
+      .refine((v) => Number(v) > 0),
+  })
+  .strict();
+export type ExpenseInput = z.infer<typeof expenseSchema>;
+export type ExpenseList = z.infer<typeof expenseListSchema>;
 export const createBusinessPaymentSchema = z.object({
   appointmentId: z.string().uuid().optional(),
   clientId: z.string().uuid().optional(),
