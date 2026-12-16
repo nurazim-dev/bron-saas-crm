@@ -4,6 +4,7 @@ export type PublicLang = 'ru' | 'ky' | 'en';
 
 export const PUBLIC_DICT = {
   ru: {
+    toggleTheme: 'Переключить тему',
     cancelBy: 'Отменить до',
     changeBy: 'Отменить или перенести до',
     noReschedule: 'Онлайн-перенос недоступен.',
@@ -104,6 +105,7 @@ export const PUBLIC_DICT = {
     masterOverrideLabel: 'Персональная ставка мастера',
   },
   ky: {
+    toggleTheme: 'Теманы которуу',
     cancelBy: 'Жокко чыгаруунун акыркы мөөнөтү',
     changeBy: 'Жокко чыгаруунун же жылдыруунун акыркы мөөнөтү',
     noReschedule: 'Онлайн жылдыруу мүмкүн эмес.',
@@ -204,6 +206,7 @@ export const PUBLIC_DICT = {
     masterOverrideLabel: 'Чебердин жеке баасы',
   },
   en: {
+    toggleTheme: 'Switch theme',
     cancelBy: 'Cancel by',
     changeBy: 'Cancel or reschedule by',
     noReschedule: 'Online rescheduling is unavailable.',

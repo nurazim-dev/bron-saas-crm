@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Moon,
+  Sun,
   MessageCircle,
   Package,
   Phone,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import { DateTime } from 'luxon';
 import Link from 'next/link';
+import { useTheme } from 'next-themes';
 import { useBookingRetry } from '@/lib/api/use-booking-retry';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -103,6 +106,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   const { company, services, masters } = profile;
   const packages = useMemo(() => profile.packages ?? [], [profile.packages]);
   const timezone = company.timezone;
+  const { resolvedTheme, setTheme } = useTheme();
   const [lang, setLang] = useState<PublicLang>('ru');
 
   const dateStrip = useMemo(
@@ -169,7 +173,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   const [slots, setSlots] = useState<ResolvedSlotItem[]>([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
   const [slotsRefreshKey, setSlotsRefreshKey] = useState(0);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
+  const [slotsError, setSlotsError] = useState<{ error: unknown } | null>(null);
 
   // Step 4 Client form state
   const [clientName, setClientName] = useState('');
@@ -264,7 +268,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
 
         setSlotsError(null);
         const resolvedMasterId = specificMaster ? specificMaster.id : 'ANY';
-        const resolvedMasterName = specificMaster ? specificMaster.name : t.anyAvailableMaster;
+        const resolvedMasterName = specificMaster?.name ?? '';
 
         setSlots(
           avail.slots.map((sl) => ({
@@ -277,7 +281,7 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
       } catch (err) {
         if (!cancelled) {
           setSlots([]);
-          setSlotsError(getPublicErrorMessage(err, lang));
+          setSlotsError({ error: err });
         }
       } finally {
         if (!cancelled) {
@@ -294,8 +298,6 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
   }, [
     company.slug,
     eligibleMasters,
-    t.anyAvailableMaster,
-    lang,
     selectedDate,
     selectedMasterChoice,
     selectedPackage,
@@ -454,8 +456,19 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <PublicLangSwitcher lang={lang} onChange={setLang} />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-11"
+          aria-label={t.toggleTheme}
+          onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+        >
+          <Moon className="dark:hidden" aria-hidden="true" />
+          <Sun className="hidden dark:block" aria-hidden="true" />
+        </Button>
       </div>
       {/* Stepper Progress Pills (Steps 1–4) */}
       {step < 5 && (
@@ -827,7 +840,9 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
               role="alert"
               className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4"
             >
-              <p className="text-sm text-destructive">{slotsError}</p>
+              <p className="text-sm text-destructive">
+                {getPublicErrorMessage(slotsError.error, lang)}
+              </p>
               <Button
                 variant="outline"
                 onClick={() => {
@@ -912,7 +927,11 @@ export function PublicBookingStepper({ profile }: { profile: PublicCompanyProfil
                   </div>
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t.manageMaster}:</span>
-                    <span className="font-medium">{selectedSlot.masterName}</span>
+                    <span className="font-medium">
+                      {selectedSlot.masterId === 'ANY'
+                        ? t.anyAvailableMaster
+                        : selectedSlot.masterName}
+                    </span>
                   </div>
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t.dateLabel}:</span>
